@@ -2,6 +2,14 @@
   "name": "scipy-typescript",
   "version": "0.1.0",
   "description": "Scientific computing in TypeScript for Node.js and browsers. Solve, fit, integrate and analyze numerical data.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lakehouse-Typescript/scipy-typescript.git"
+  },
+  "homepage": "https://github.com/Lakehouse-Typescript/scipy-typescript",
+  "bugs": {
+    "url": "https://github.com/Lakehouse-Typescript/scipy-typescript/issues"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
