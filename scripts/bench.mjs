@@ -1,0 +1,33 @@
+import { performance } from "node:perf_hooks";
+import { fft, linalg, signal, sparse, spatial } from "scipy-typescript";
+
+function time(name, fn) {
+  fn();
+  const runs = Array.from({ length: 7 }, () => {
+    const t = performance.now();
+    fn();
+    return performance.now() - t;
+  }).sort((a, b) => a - b);
+  console.log(name + "  " + runs[3].toFixed(3) + " ms (median of 7)");
+}
+const samples = Float64Array.from({ length: 16384 }, (_, i) =>
+  Math.sin(0.01 * i),
+);
+const data = Array.from({ length: 1024 }, (_, i) => [
+  Math.sin(i),
+  Math.cos(i),
+  i / 1024,
+]);
+const dense = Array.from({ length: 64 }, (_, i) =>
+  Array.from({ length: 24 }, (_, j) => Math.sin(i * (j + 1))),
+);
+const tree = new spatial.KDTree(data);
+const op = sparse.diags([[-1], [3], [-1]], [-1, 0, 1], [5000, 5000]);
+time("rfft 16384", () => fft.rfft(samples));
+time("rfft 10007", () => fft.rfft(samples.subarray(0, 10007)));
+time("Welch 16384", () => signal.welch(samples));
+time("SVD 64 x 24", () => linalg.svdvals(dense));
+time("CSR solve 5000", () =>
+  sparse.linalg.spsolve(op, samples.subarray(0, 5000)),
+);
+time("KDTree 1024 queries", () => data.forEach((x) => tree.query(x, 5)));

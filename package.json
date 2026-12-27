@@ -1,0 +1,121 @@
+{
+  "name": "scipy-typescript",
+  "version": "0.1.0",
+  "description": "Scientific computing in TypeScript for Node.js and browsers. Solve, fit, integrate and analyze numerical data.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./errors": {
+      "types": "./dist/error-catalog.d.ts",
+      "default": "./dist/error-catalog.js"
+    },
+    "./package.json": "./package.json",
+    "./linalg": {
+      "types": "./dist/linalg.d.ts",
+      "default": "./dist/linalg.js"
+    },
+    "./special": {
+      "types": "./dist/special.d.ts",
+      "default": "./dist/special.js"
+    },
+    "./stats": {
+      "types": "./dist/stats.d.ts",
+      "default": "./dist/stats.js"
+    },
+    "./optimize": {
+      "types": "./dist/optimize.d.ts",
+      "default": "./dist/optimize.js"
+    },
+    "./integrate": {
+      "types": "./dist/integrate.d.ts",
+      "default": "./dist/integrate.js"
+    },
+    "./differentiate": {
+      "types": "./dist/differentiate.d.ts",
+      "default": "./dist/differentiate.js"
+    },
+    "./interpolate": {
+      "types": "./dist/interpolate.d.ts",
+      "default": "./dist/interpolate.js"
+    },
+    "./fft": {
+      "types": "./dist/fft.d.ts",
+      "default": "./dist/fft.js"
+    },
+    "./signal": {
+      "types": "./dist/signal.d.ts",
+      "default": "./dist/signal.js"
+    },
+    "./constants": {
+      "types": "./dist/constants.d.ts",
+      "default": "./dist/constants.js"
+    },
+    "./sparse": {
+      "types": "./dist/sparse.d.ts",
+      "default": "./dist/sparse.js"
+    },
+    "./spatial": {
+      "types": "./dist/spatial.d.ts",
+      "default": "./dist/spatial.js"
+    },
+    "./cluster": {
+      "types": "./dist/cluster.d.ts",
+      "default": "./dist/cluster.js"
+    },
+    "./ndimage": {
+      "types": "./dist/ndimage.d.ts",
+      "default": "./dist/ndimage.js"
+    },
+    "./io": {
+      "types": "./dist/io.d.ts",
+      "default": "./dist/io.js"
+    }
+  },
+  "files": [
+    "dist",
+    "examples",
+    "README.md",
+    "FEATURES.md",
+    "LICENSE",
+    "NOTICE",
+    "reference/README.md"
+  ],
+  "keywords": [
+    "scipy",
+    "numerical-methods",
+    "scientific-computing",
+    "statistics",
+    "optimization",
+    "signal-processing",
+    "typescript"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.types.json",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "test:parity": "npm run build && node reference/compare.mjs",
+    "test:browser": "npm run build && node scripts/browser.mjs",
+    "test:package": "node scripts/package.mjs",
+    "demo": "npm run build && node examples/fit.mjs && node examples/spectrum.mjs",
+    "coverage": "npm run build && node --experimental-test-coverage --test-coverage-include='dist/*.js' --test test/*.test.mjs",
+    "bench": "npm run build && node scripts/bench.mjs",
+    "format": "prettier --write src test examples scripts reference/*.mjs package.json tsconfig*.json",
+    "prepack": "npm run build",
+    "test:live": "npm run build && node reference/live.mjs",
+    "test:stress": "npm run build && node scripts/stress.mjs"
+  },
+  "devDependencies": {
+    "typescript": ">=5.7",
+    "prettier": ">=3"
+  }
+}
