@@ -1,6 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import sci, { asMatrix, asVector, scipy, linalg } from "scipy-typescript";
+
+test("matrix views are visited once in row order and validate every value", () => {
+  let next = 0;
+  const view = {
+    shape: [257, 3],
+    get(i, j) {
+      assert.equal(i * 3 + j, next++);
+      return 256 - i + j / 2;
+    },
+  };
+  const values = asMatrix(view);
+  assert.equal(next, 257 * 3);
+  assert.deepEqual(values[256], [0, 0.5, 1]);
+  assert.throws(
+    () => asMatrix({ shape: [2, 2], get: (i, j) => (i && j ? NaN : 1) }),
+    /finite/,
+  );
+});
 test("named exports and the default namespace share one implementation", () => {
   assert.equal(sci, scipy);
   assert.equal(sci.linalg, linalg);

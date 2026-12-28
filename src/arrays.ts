@@ -2,7 +2,6 @@ import {
   check,
   count,
   finite,
-  grid,
   matrix,
   vector,
   type Matrix,
@@ -23,9 +22,13 @@ export function asVector(input: Vector | ArrayView): number[] {
 export function asMatrix(input: Matrix | ArrayView): number[][] {
   if (!("shape" in input)) return matrix(input);
   check(input.shape.length === 2, "Expected a two-dimensional array");
-  return grid(
-    count(input.shape[0], "rows"),
-    count(input.shape[1], "columns"),
-    (i, j) => finite(input.get(i, j)),
-  );
+  const rows = count(input.shape[0], "rows");
+  const columns = count(input.shape[1], "columns");
+  const values = new Array<number[]>(rows);
+  for (let i = 0; i < rows; i++) {
+    const row = new Array<number>(columns);
+    for (let j = 0; j < columns; j++) row[j] = finite(input.get(i, j));
+    values[i] = row;
+  }
+  return values;
 }
