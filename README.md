@@ -2,7 +2,7 @@
 
 Solve linear systems, fit curves and integrate differential equations in TypeScript or JavaScript. The library uses double-precision arithmetic and ships as ES modules with zero runtime dependencies.
 
-Node.js 20+ · [Features](FEATURES.md) · [Numerical methods and examples](GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE) · [Notices](NOTICE)
+Node.js 20+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/scipy-typescript/blob/main/FEATURES.md) · [Numerical methods and examples](GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE) · [Notices](NOTICE)
 
 ## Quick start
 
