@@ -49,6 +49,25 @@ test("real, cosine and sine transforms round-trip prime, odd and padded lengths"
   assert.throws(() => f.fft2([[1], [1, 2]]));
   assert.throws(() => f.rfft([1, 2], { norm: "none" }));
 });
+test("real transforms preserve inputs and use only the requested bins", () => {
+  const x = Float64Array.of(0.5, -2, 1, 3);
+  for (const n of [1, 2, 3, 4, 5, 8])
+    for (const norm of ["ortho", "forward", "backward"]) {
+      const opts = { n, norm };
+      const half = f.fft(x, opts).slice(0, Math.floor(n / 2) + 1);
+      assert.deepEqual(f.rfft(x, opts), half);
+      const padded = half.concat({ re: NaN, im: NaN });
+      const copy = structuredClone(padded);
+      close(
+        f.irfft(padded, opts),
+        range(n).map((i) => x[i] ?? 0),
+      );
+      assert.deepEqual(padded, copy);
+    }
+  assert.deepEqual(x, Float64Array.of(0.5, -2, 1, 3));
+  assert.throws(() => f.rfft([1, NaN], 1), /finite/);
+  assert.throws(() => f.rfft([], 2), /at least/);
+});
 test("frequencies, fast lengths, shifts and sample spacing", () => {
   close(f.fftfreq(4, 0.5), [0, 0.5, -1, -0.5]);
   close(f.rfftfreq(5, 0.1), [0, 2, 4]);

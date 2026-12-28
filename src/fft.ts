@@ -28,10 +28,10 @@ function config(opts: Options, defaultLength: number) {
   );
   return { n, norm };
 }
-function unpack(x: ComplexVector, n: number) {
+function unpack(x: ComplexVector, n: number, bins = n) {
   const r = zeros(n),
     s = zeros(n);
-  for (let i = 0; i < Math.min(n, x.length); i++) {
+  for (let i = 0; i < Math.min(bins, x.length); i++) {
     const v = x[i];
     if (typeof v === "number") r[i] = finite(v);
     else {
@@ -109,9 +109,13 @@ function bluestein(re: number[], im: number[]) {
     im[i] = (ai[i] * cos[i] - ar[i] * sin[i]) / m;
   }
 }
-function transform(x: ComplexVector, options: Options, inverse: boolean) {
-  const { n, norm } = config(options, x.length),
-    [re, im] = unpack(x, n);
+function transform(
+  re: number[],
+  im: number[],
+  norm: Normalization,
+  inverse: boolean,
+) {
+  const n = re.length;
   const scale =
     norm === "ortho"
       ? 1 / Math.sqrt(n)
@@ -121,31 +125,53 @@ function transform(x: ComplexVector, options: Options, inverse: boolean) {
   if (inverse) for (let i = 0; i < n; i++) im[i] = -im[i];
   if ((n & (n - 1)) === 0) radix2(re, im);
   else bluestein(re, im);
-  return re.map((v, i) => ({
-    re: v * scale,
-    im: im[i] * (inverse ? -scale : scale),
-  }));
+  return scale;
+}
+function spectrum(
+  re: number[],
+  im: number[],
+  norm: Normalization,
+  inverse: boolean,
+  bins = re.length,
+) {
+  const scale = transform(re, im, norm, inverse),
+    imaginaryScale = inverse ? -scale : scale,
+    out = Array<{ re: number; im: number }>(bins);
+  for (let i = 0; i < bins; i++)
+    out[i] = { re: re[i] * scale, im: im[i] * imaginaryScale };
+  return out;
 }
 export function fft(x: ComplexVector, options: Options = {}) {
-  return transform(x, options, false);
+  const { n, norm } = config(options, x.length),
+    [re, im] = unpack(x, n);
+  return spectrum(re, im, norm, false);
 }
 export function ifft(x: ComplexVector, options: Options = {}) {
-  return transform(x, options, true);
+  const { n, norm } = config(options, x.length),
+    [re, im] = unpack(x, n);
+  return spectrum(re, im, norm, true);
 }
 export function rfft(x: Vector, options: Options = {}) {
-  const y = fft(vector(x), options);
-  return y.slice(0, Math.floor(y.length / 2) + 1);
+  const re = vector(x),
+    length = re.length,
+    { n, norm } = config(options, length);
+  re.length = n;
+  if (n > length) re.fill(0, length);
+  return spectrum(re, zeros(n), norm, false, Math.floor(n / 2) + 1);
 }
 export function irfft(x: ComplexVector, options: Options = {}) {
   const { n, norm } = config(options, 2 * (x.length - 1)),
     m = Math.floor(n / 2) + 1,
-    [r, s] = unpack(x, m);
+    [r, s] = unpack(x, n, m);
   s[0] = 0;
   if (n % 2 === 0) s[m - 1] = 0;
-  const full = range(n).map((i) =>
-    i < m ? { re: r[i], im: s[i] } : { re: r[n - i], im: -s[n - i] },
-  );
-  return ifft(full, { norm }).map((z) => z.re);
+  for (let i = m; i < n; i++) {
+    r[i] = r[n - i];
+    s[i] = -s[n - i];
+  }
+  const scale = transform(r, s, norm, true);
+  for (let i = 0; i < n; i++) r[i] *= scale;
+  return r;
 }
 function columns<T>(rows: readonly ArrayLike<T>[]) {
   check(

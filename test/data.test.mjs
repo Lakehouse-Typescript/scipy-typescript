@@ -75,6 +75,38 @@ test("sparse pivoting solves nonsymmetric systems and detects singular matrices"
     linalg.LinAlgError,
   );
 });
+test("banded solves preserve pivot ties, missing entries and the right-hand side", () => {
+  const solve = (a, b) => s.linalg.spsolve(s.csr_matrix(a), b);
+  const diagonal = [
+    [2, 0],
+    [0, 3],
+  ];
+  assert.deepEqual(solve(diagonal, [-0, -3]), [-0, -1]);
+  assert.deepEqual(solve(diagonal, [-2, -0]), [-1, -0]);
+  // Eliminating the first column fills the diagonal after the other tied pivot.
+  const tied = [
+    [2, -2, 0],
+    [1, 0, 1],
+    [0, 1, 2],
+  ];
+  assert.deepEqual(solve(tied, [0, 1, 1]), [1, 1, -0]);
+  const b = Float64Array.of(4, 7, 8);
+  for (const a of [
+    [
+      [4, 1, 0],
+      [2, 0.5, 1],
+      [0, 2, 1],
+    ],
+    [
+      [4, 1, 0],
+      [2, 4, 1],
+      [1, 0, 3],
+    ],
+  ]) {
+    close(solve(a, b), linalg.solve(a, b));
+    assert.deepEqual(b, Float64Array.of(4, 7, 8));
+  }
+});
 test("conjugate gradients support matrix-free products, preconditioning and failure info", () => {
   const operator = { shape: [3, 3], matvec: ([x, y, z]) => [x, 2 * y, 3 * z] };
   const pre = s.diags([1, 0.5, 1 / 3]);

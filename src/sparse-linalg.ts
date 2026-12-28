@@ -74,10 +74,44 @@ export function cg(
   }
   return [x, maxiter];
 }
+// Use the three bands directly while partial pivoting would keep the row order.
+function solveTridiagonal(a: CSRMatrix, rhs: number[]) {
+  const n = rhs.length;
+  if (a.nnz > 3 * n - 2) return;
+  const diagonal = zeros(n),
+    upper = zeros(n),
+    x = rhs.slice();
+  for (let i = 0; i < n; i++) {
+    let lower = 0;
+    for (let k = a.indptr[i]; k < a.indptr[i + 1]; k++) {
+      const j = a.indices[k];
+      if (j === i) diagonal[i] = a.data[k];
+      else if (j === i - 1) lower = a.data[k];
+      else if (j === i + 1) upper[i] = a.data[k];
+      else return;
+    }
+    if (lower !== 0) {
+      const pivot = diagonal[i - 1];
+      // A filled-in diagonal can come after the lower entry in a pivot tie.
+      if (Math.abs(lower) >= Math.abs(pivot)) return;
+      const factor = lower / pivot;
+      x[i] -= x[i - 1] * factor;
+      if (upper[i - 1] !== 0) diagonal[i] -= factor * upper[i - 1];
+    }
+    if (!Number.isFinite(diagonal[i]) || diagonal[i] === 0) return;
+  }
+  for (let i = n - 1; i >= 0; i--) {
+    if (upper[i] !== 0) x[i] -= upper[i] * x[i + 1];
+    x[i] /= diagonal[i];
+  }
+  return x;
+}
 /** Sparse Gaussian elimination with partial pivoting and a live column index. */
 export function spsolve(a: CSRMatrix, b: Vector) {
   const rhs = system(a, b),
     n = rhs.length;
+  const solution = solveTridiagonal(a, rhs);
+  if (solution) return solution;
   const rows = range(n).map(() => new Map<number, number>()),
     cols = range(n).map(() => new Set<number>());
   for (const [i, j, v] of a.entries()) {

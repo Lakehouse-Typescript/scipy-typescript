@@ -114,3 +114,26 @@ if (sparse.issparse(restored)) console.log(restored.nnz); // 10
 - `cluster.hierarchy.linkage` accepts observations or condensed distances. Choose single, complete, average, weighted, centroid, median or Ward linkage. For small and medium datasets it uses quadratic storage and cubic worst-case time. Use `leaves_list`, `cophenet` and `fcluster` with `distance` or `maxclust` cuts. `cluster.vq` provides whitening, vector quantization and `kmeans2` with supplied centers or seeded k-means++ initialization.
 - `ndimage` operates on rectangular 2-D arrays. Apply convolution, correlation, Gaussian, uniform, minimum, maximum, median, Sobel, Prewitt and Laplacian filters. Boundary modes include reflect, mirror, nearest, wrap and constant. Binary dilation, erosion, opening, closing and labeling use numeric masks. `gaussian_filter1d` and `uniform_filter1d` take vectors.
 - `constants` exports physical constants and unit conversions. Use `find`, `value`, `unit` and `precision` for CODATA records, `convert_temperature` for temperature scales, and `lambda2nu` or `nu2lambda` for wavelength and frequency.
+
+### Compare distances
+
+Each row of `cdist` gives distances from one query to the reference points. A KD-tree returns the distances to the two nearest points and their indices.
+
+```js
+import { spatial } from "scipy-typescript";
+
+const points = [[0, 0], [3, 4], [6, 8]];
+console.log(spatial.distance.cdist([[0, 0]], points)); // [[0, 5, 10]]
+console.log(new spatial.KDTree(points).query([0, 0], 2)); // [[0, 5], [0, 1]]
+```
+
+Cosine distance compares directions. Parallel vectors pointing the same way score 0, perpendicular vectors score 1 and opposite vectors score 2.
+
+```js
+import { spatial } from "scipy-typescript";
+
+const samples = [[1, 0], [0, 1], [-1, 0]];
+const { cdist, pdist } = spatial.distance;
+console.log(cdist([[2, 0]], samples, "cosine")); // [[0, 1, 2]]
+console.log(pdist(samples, "cosine")); // [1, 2, 1]
+```
