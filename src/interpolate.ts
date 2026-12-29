@@ -35,6 +35,14 @@ function mapInput(fn: (v: number) => number): Interpolator {
   }
   return evaluate;
 }
+function fraction(t: number, lo: number, hi: number) {
+  // Opposite finite endpoints can have an infinite difference.
+  const span = hi - lo,
+    offset = t - lo;
+  return Number.isFinite(span) && Number.isFinite(offset)
+    ? offset / span
+    : (t / 2 - lo / 2) / (hi / 2 - lo / 2);
+}
 type LinearOptions = {
   kind?: "linear" | "nearest" | "previous" | "next" | "cubic";
   bounds_error?: boolean;
@@ -85,7 +93,14 @@ export function interp1d(
     const j = clamp(i - 1, 0, k.n - 2);
     if (kind === "nearest")
       return k.y[t - k.x[j] <= k.x[j + 1] - t ? j : j + 1];
-    return k.y[j] + (t - k.x[j]) * k.m[j];
+    const lo = k.y[j],
+      hi = k.y[j + 1];
+    if (lo === hi) return lo;
+    const value = lo + (t - k.x[j]) * k.m[j];
+    // A subnormal slope loses significant digits before multiplication.
+    if (Math.abs(k.m[j]) >= 2 ** -1022 && Number.isFinite(value)) return value;
+    const w = fraction(t, k.x[j], k.x[j + 1]);
+    return (1 - w) * lo + w * hi;
   });
 }
 
@@ -293,6 +308,12 @@ export class Akima1DInterpolator extends CubicHermiteSpline {
     super(x, y, akima(knots(x, y), method === "makima"), { extrapolate });
   }
 }
+function gridInterval(axis: number[], t: number) {
+  if (axis.length === 1) return { lo: 0, hi: 0, weight: 0 };
+  const lo = clamp(lowerBound(axis, t) - 1, 0, axis.length - 2);
+  return { lo, hi: lo + 1, weight: fraction(t, axis[lo], axis[lo + 1]) };
+}
+
 export class RegularGridInterpolator {
   private readonly x: number[];
   private readonly y: number[];
@@ -306,8 +327,8 @@ export class RegularGridInterpolator {
       fill_value?: number | null;
     } = {},
   ) {
-    this.x = vector(points[0], "x", 2);
-    this.y = vector(points[1], "y", 2);
+    this.x = vector(points[0], "x");
+    this.y = vector(points[1], "y");
     this.z = matrix(values);
     same(this.x.length, this.z.length);
     same(this.y.length, this.z[0].length);
@@ -342,13 +363,13 @@ export class RegularGridInterpolator {
         check(!bounds_error, "Point outside grid");
         if (fill_value !== null) return fill_value;
       }
-      const i = clamp(lowerBound(x, u) - 1, 0, x.length - 2),
-        j = clamp(lowerBound(y, v) - 1, 0, y.length - 2);
-      const a = (u - x[i]) / (x[i + 1] - x[i]),
-        b = (v - y[j]) / (y[j + 1] - y[j]);
-      if (method === "nearest") return z[i + +(a > 0.5)][j + +(b > 0.5)];
-      const between = (r: number[]) => (1 - b) * r[j] + b * r[j + 1];
-      return (1 - a) * between(z[i]) + a * between(z[i + 1]);
+      const a = gridInterval(x, u),
+        b = gridInterval(y, v);
+      if (method === "nearest")
+        return z[a.weight > 0.5 ? a.hi : a.lo][b.weight > 0.5 ? b.hi : b.lo];
+      const between = (r: number[]) =>
+        (1 - b.weight) * r[b.lo] + b.weight * r[b.hi];
+      return (1 - a.weight) * between(z[a.lo]) + a.weight * between(z[a.hi]);
     });
   }
 }

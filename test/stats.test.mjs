@@ -239,6 +239,77 @@ test("paired, one-sided, Welch, ANOVA and contingency tests", () => {
     ]),
   );
 });
+test("t-tests and ANOVA preserve significance across changes of units", () => {
+  const x = [1, 2, 3, 4], y = [5, 6, 7, 9, 10], z = [3, 1, 4, 2];
+  const welch = { equal_var: false };
+  close(s.ttest_ind(x, y, welch), {
+    statistic: -4.336679433823689,
+    pvalue: 0.003761593777448825,
+    df: 6.713660218465857,
+  });
+  for (const factor of [Number.MIN_VALUE, 1e-200, 1e150, 1e200, 2 ** 1020]) {
+    const scaled = (data) => Float64Array.from(data, (v) => v * factor);
+    const a = scaled(x), b = scaled(y), c = scaled(z);
+    close(s.ttest_1samp(a, factor), s.ttest_1samp(x, 1));
+    close(s.ttest_rel(a, c), s.ttest_rel(x, z));
+    close(s.ttest_ind(a, b), s.ttest_ind(x, y));
+    close(s.ttest_ind(a, b, welch), s.ttest_ind(x, y, welch));
+    close(s.f_oneway(a, b, c), s.f_oneway(x, y, z));
+    assert.deepEqual(a, scaled(x));
+    assert.deepEqual(b, scaled(y));
+  }
+});
+test("small differences survive translations beyond the safe integer range", () => {
+  const base = 1e16;
+  const x = [0, 2, 4, 6], y = [2, 4, 6, 8, 10];
+  const a = x.map((v) => base + v), b = y.map((v) => base + v);
+  close(s.ttest_1samp(a, base), s.ttest_1samp(x, 0));
+  for (const equal_var of [true, false]) {
+    close(s.ttest_ind(a, b, { equal_var }), s.ttest_ind(x, y, { equal_var }));
+  }
+  close(s.f_oneway(a, b), s.f_oneway(x, y));
+  close(s.linregress(a, x), {
+    slope: 1, intercept: -base, rvalue: 1, stderr: 0, intercept_stderr: 0,
+  });
+  close(s.linregress(a, a.map((v) => v + 2)), { slope: 1, intercept: 2 });
+  const pair = [1, 1 + Number.EPSILON];
+  close(s.ttest_1samp(pair, 1), { statistic: 1, pvalue: 0.5 });
+});
+test("paired differences can exceed the finite range before scaling", () => {
+  const m = Number.MAX_VALUE;
+  const x = [m, m, -m, NaN], y = [-m, -m, m, 1];
+  close(s.ttest_rel(x, y, { nan_policy: "omit", alternative: "greater" }), {
+    statistic: 0.5, pvalue: 1 / 3, df: 2,
+  });
+  assert.ok(Number.isNaN(s.ttest_rel(x, y).statistic));
+  assert.throws(() => s.ttest_rel(x, y, { nan_policy: "raise" }), /NaN/);
+  close(s.ttest_1samp([-0.75, 0.75], 1e308).statistic / 1e308, -4 / 3);
+});
+test("independent regression scales preserve coefficients and errors in their units", () => {
+  const x = [-2, -1, 0, 1, 2], y = [2, 0, 5, 6, 9];
+  const fit = s.linregress(x, y);
+  for (const [sx, sy] of [[1e-200, 1e100], [1e200, 1e-100], [1e200, 1e200]]) {
+    const a = Float64Array.from(x, (v) => v * sx);
+    const b = Float64Array.from(y, (v) => v * sy);
+    const result = s.linregress(a, b);
+    close(result.slope / (sy / sx), fit.slope);
+    close(result.stderr / (sy / sx), fit.stderr);
+    close(result.intercept / sy, fit.intercept);
+    close(result.intercept_stderr / sy, fit.intercept_stderr);
+    close(result, { rvalue: fit.rvalue, pvalue: fit.pvalue });
+    assert.deepEqual(a, Float64Array.from(x, (v) => v * sx));
+    assert.deepEqual(b, Float64Array.from(y, (v) => v * sy));
+  }
+  for (const m of [Number.MAX_VALUE, Number.MIN_VALUE]) {
+    close(s.linregress([-m, 0, m], [m, 0, -m]), {
+      slope: -1, intercept: 0, stderr: 0, rvalue: -1,
+    });
+  }
+  const delta = 2 ** -30;
+  const near = s.linregress([-1, 0, 1], [-1, delta, 1]);
+  close(near.stderr / delta, 1 / Math.sqrt(3));
+  close(near.pvalue / delta, 2 / (Math.PI * Math.sqrt(3)));
+});
 test("regression handles exact lines, ties and missing pairs", () => {
   close(s.linregress([1, 2, 3, NaN], [1, 2, 3, 4], { nan_policy: "omit" }), {
     slope: 1,

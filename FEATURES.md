@@ -34,6 +34,7 @@ The default pseudoinverse cutoff scales with the largest singular value, machine
 - `trapezoid`, `simpson`, `cumulative_trapezoid` and `cumulative_simpson` take a sample vector plus a coordinate vector or `{ x, dx, initial }`. `x` takes precedence over the default spacing of 1. Use `initial: 0` on cumulative calls to align output with the samples.
 - `solve_ivp(rhs, [t0, t1], y0, options)` uses adaptive Dormand–Prince RK45 for nonstiff systems. `rhs(t, y)` returns one derivative per state component. The result contains times `t`, component-major values `y[component][sample]`, evaluation count `nfev`, `success`, `status` and `message`. Status 0 marks the interval end, 1 a terminal event and −1 a step limit or resolution constraint.
 - Set `t_eval` in integration order or use `dense_output: true` and call `sol(t)` inside the integrated interval. Set `rtol`, scalar or per-component `atol`, `first_step`, `max_step` and `max_steps`. Event functions may have `direction` and `terminal` properties. Sign changes give `t_events` and `y_events`. A smaller `max_step` helps resolve closely spaced roots.
+- For large time origins such as epoch milliseconds, automatic stepping accounts for the spacing between representable times in the integration direction. Choose an explicit `first_step` or `max_step` large enough to advance the clock.
 - `differentiate.derivative` uses fourth-order differences and extrapolation. Inspect `df`, `error`, `status`, `success`, `nit` and `nfev`. Use `step_direction: 1` or `-1` at a boundary. `gradient` returns a vector. `jacobian` and `hessian` return `{ df, nfev }` with numerical derivative matrices.
 
 ## Optimization
@@ -55,7 +56,7 @@ The spline constructors accept strictly increasing knots. Call `evaluate(x, nu)`
 
 - `CubicSpline` supports not-a-knot, natural and clamped boundary conditions. Pass `bc_type: [leftSlope, rightSlope]` to choose endpoint slopes.
 - `CubicHermiteSpline` takes the knot derivatives as its third argument. `PchipInterpolator` selects slopes for shape preservation. `Akima1DInterpolator` supports `"akima"` and `"makima"` and defaults to in-domain evaluation.
-- `RegularGridInterpolator([x, y], values, options)` supports linear and nearest interpolation on ascending or descending 2-D grids. Its `evaluate` method accepts rows of coordinate pairs.
+- `RegularGridInterpolator([x, y], values, options)` supports linear and nearest interpolation on ascending or descending 2-D grids. Its `evaluate` method accepts rows of coordinate pairs. A single row or column defines one coordinate on that axis. Use `{ bounds_error: false, fill_value: null }` to extend its value along that axis.
 
 ## Statistics and special functions
 
@@ -110,6 +111,7 @@ if (sparse.issparse(restored)) console.log(restored.nnz); // 10
 ## Spatial data, clustering and images
 
 - `spatial.distance.pdist` returns upper-triangle distances and `squareform` converts between condensed and square forms. `cdist` computes cross-distances. Supported metrics include Euclidean, squared Euclidean, city block, Chebyshev, Minkowski, cosine, correlation, Canberra, Bray–Curtis, Hamming, Jaccard and Jensen–Shannon. Custom pair functions are welcome.
+- Compare histograms with `spatial.distance.jensenshannon(a, b, 2)` for a distance from zero to one. Supply nonnegative counts with a positive total in each row. The pairwise metric `"jensenshannon"` uses natural logarithms and reuses each row’s total across comparisons.
 - `new spatial.KDTree(points)` indexes rows. `query(point, k)` returns distances and indices, scalars for one neighbor and arrays for multiple neighbors. Missing neighbors use `Infinity` and index `tree.n`. Radius queries use `query_ball_point` and `query_pairs`. Planar `ConvexHull` exposes vertices, edges, perimeter as `area` and enclosed area as `volume`.
 - `cluster.hierarchy.linkage` accepts observations or condensed distances. Choose single, complete, average, weighted, centroid, median or Ward linkage. For small and medium datasets it uses quadratic storage and cubic worst-case time. Use `leaves_list`, `cophenet` and `fcluster` with `distance` or `maxclust` cuts. `cluster.vq` provides whitening, vector quantization and `kmeans2` with supplied centers or seeded k-means++ initialization.
 - `ndimage` operates on rectangular 2-D arrays. Apply convolution, correlation, Gaussian, uniform, minimum, maximum, median, Sobel, Prewitt and Laplacian filters. Boundary modes include reflect, mirror, nearest, wrap and constant. Binary dilation, erosion, opening, closing and labeling use numeric masks. `gaussian_filter1d` and `uniform_filter1d` take vectors.
@@ -125,6 +127,18 @@ import { spatial } from "scipy-typescript";
 const points = [[0, 0], [3, 4], [6, 8]];
 console.log(spatial.distance.cdist([[0, 0]], points)); // [[0, 5, 10]]
 console.log(new spatial.KDTree(points).query([0, 0], 2)); // [[0, 5], [0, 1]]
+```
+
+`cdist`, `pdist` and `cdist_topk` accept rank-two NumPy TypeScript arrays and PyTorch TypeScript tensors directly. Slices and transposes use logical coordinates through `get(row, column)`. For packed numeric data, pass `{ data, shape, strides?, offset? }` with strides and offset in elements. The default layout is row-major.
+
+`cdist_topk(queries, points, k, metric, options)` scans the points once and keeps up to `k` nearest matches per query. Each result row is sorted by distance, then by original point index, with undefined distances last.
+
+```js
+import { spatial } from "scipy-typescript";
+
+const points = { data: Float32Array.of(0, 0, 3, 4, 6, 8), shape: [3, 2] };
+const { indices, distances } = spatial.distance.cdist_topk([[3, 4]], points, 2);
+console.log(indices, distances); // [[1, 0]] [[0, 5]]
 ```
 
 Cosine distance compares directions. Parallel vectors pointing the same way score 0, perpendicular vectors score 1 and opposite vectors score 2.

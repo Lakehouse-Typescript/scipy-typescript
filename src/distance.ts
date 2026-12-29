@@ -1,6 +1,7 @@
 import {
   check,
   clamp,
+  count,
   dot,
   grid,
   matrix,
@@ -13,7 +14,7 @@ import {
   type Matrix,
   type Vector,
 } from "./core.js";
-import { rel_entr } from "./special.js";
+import { asMatrix, matrixRows, type MatrixInput } from "./arrays.js";
 
 export type Metric =
   | "euclidean"
@@ -30,7 +31,7 @@ export type Metric =
   | "jensenshannon";
 export type Distance = (a: number[], b: number[]) => number;
 
-// vector() and matrix() own these copies, so a row can be prepared once for every pair.
+// Prepare each private row once for all pairwise comparisons.
 function normalize(row: number[], center: boolean) {
   const max = maxabs(row);
   if (max === 0) {
@@ -109,7 +110,7 @@ function metricFn(
         a.reduce((s, v, i) => s + +(!!v !== !!b[i]), 0) /
         (a.filter((v, i) => v || b[i]).length || 1);
     case "jensenshannon":
-      return (a, b) => jensenshannon(a, b);
+      return histogramDistance();
     default:
       throw new RangeError("Unknown distance metric");
   }
@@ -133,41 +134,177 @@ export const euclidean = distance("euclidean"),
   braycurtis = distance("braycurtis"),
   hamming = distance("hamming"),
   jaccard = distance("jaccard");
+// For t = |p-q|/(p+q), a bin contributes (p+q) times the square of
+// this factor. The even series avoids cancellation between the log terms
+// for nearly identical histograms.
+function binFactor(t: number) {
+  if (t === 1) return Math.sqrt(Math.LN2 / 2);
+  if (t < 0.01) {
+    const u = t * t;
+    return (t / 2) * Math.sqrt(1 + u * (1 / 6 + u * (1 / 15 + u / 28)));
+  }
+  return Math.sqrt((1 + t) * Math.log1p(t) + (1 - t) * Math.log1p(-t)) / 2;
+}
+
+// The metric owns a cache for one scan. Weak keys let streamed candidate rows
+// go out of scope as soon as the current set of comparisons finishes.
+function histogramDistance(): Distance {
+  const totals = new WeakMap<
+    number[],
+    { scale: number; total: number; root: number }
+  >();
+  function weights(row: number[]) {
+    let value = totals.get(row);
+    if (!value) {
+      let total = sum(row),
+        scale = 1;
+      if (!Number.isFinite(total)) {
+        scale = 2 ** Math.ceil(Math.log2(row.length));
+        total = sum(row.map((v) => v / scale));
+      }
+      value = {
+        scale,
+        total,
+        root: Math.sqrt(Math.abs(total)) * Math.sqrt(scale),
+      };
+      totals.set(row, value);
+    }
+    return value;
+  }
+  let terms: Float64Array;
+  return (a, b) => {
+    const u = weights(a),
+      v = weights(b);
+    if (!u.total || !v.total) return NaN;
+    terms ??= new Float64Array(a.length);
+    for (let i = 0; i < a.length; i++) {
+      const p = a[i] / u.scale / u.total,
+        q = b[i] / v.scale / v.total;
+      if (p < 0 || q < 0) return Infinity;
+      const mass = p + q;
+      if (mass >= 2 ** -1022) {
+        terms[i] = Math.sqrt(mass) * binFactor(Math.abs(p - q) / mass);
+      } else if (a[i] === 0 && b[i] === 0) {
+        terms[i] = 0;
+      } else {
+        // A probability can underflow while its square root still fits.
+        const x = Math.sqrt(Math.abs(a[i])) / u.root;
+        const y = Math.sqrt(Math.abs(b[i])) / v.root;
+        const r = Math.min(x, y) / Math.max(x, y);
+        terms[i] = Math.hypot(x, y) * binFactor((1 - r * r) / (1 + r * r));
+      }
+    }
+    return Math.min(Math.sqrt(Math.LN2), norm2(terms));
+  };
+}
 export function jensenshannon(x: Vector, y: Vector, base = Math.E) {
   const a = vector(x),
     b = vector(y);
   same(a.length, b.length);
   check(base > 1, "Expected log base greater than one");
-  const u = sum(a),
-    v = sum(b);
-  const div = sum(
-    a.map((t, i) => {
-      const p = t / u,
-        q = b[i] / v,
-        m = (p + q) / 2;
-      return rel_entr(p, m) + rel_entr(q, m);
-    }),
-  );
-  return Math.sqrt(Math.max(0, div / (2 * Math.log(base))));
+  return histogramDistance()(a, b) / Math.sqrt(Math.log(base));
 }
 export function cdist(
-  x: Matrix,
-  y: Matrix,
+  x: MatrixInput,
+  y: MatrixInput,
   metric: Metric | Distance = "euclidean",
   { p = 2 } = {},
 ) {
-  const a = matrix(x),
-    b = matrix(y),
+  const a = asMatrix(x),
+    b = asMatrix(y),
     fn = metricFn(metric, p, a, b);
   same(a[0].length, b[0].length);
   return a.map((row) => b.map((col) => fn(row, col)));
 }
-export function pdist(
-  x: Matrix,
+interface Neighbor {
+  distance: number;
+  index: number;
+}
+
+// Stable order for equal distances, including infinities and undefined angles.
+function compareNeighbors(a: Neighbor, b: Neighbor) {
+  return (
+    +Number.isNaN(a.distance) - +Number.isNaN(b.distance) ||
+    a.distance - b.distance ||
+    a.index - b.index
+  );
+}
+
+// A max-heap keeps the worst retained result at the root.
+function retainNearest(
+  heap: Neighbor[],
+  k: number,
+  distance: number,
+  index: number,
+) {
+  if (heap.length < k) {
+    const item = { distance, index };
+    let i = heap.length;
+    while (i > 0) {
+      const parent = Math.floor((i - 1) / 2);
+      if (compareNeighbors(heap[parent], item) >= 0) break;
+      heap[i] = heap[parent];
+      i = parent;
+    }
+    heap[i] = item;
+  } else if (
+    distance < heap[0].distance ||
+    (Number.isNaN(heap[0].distance) && !Number.isNaN(distance))
+  ) {
+    // Subsequent equal distances always have a larger source index.
+    const item = heap[0];
+    item.distance = distance;
+    item.index = index;
+    let i = 0;
+    while (2 * i + 1 < k) {
+      let next = 2 * i + 1;
+      if (next + 1 < k && compareNeighbors(heap[next + 1], heap[next]) > 0)
+        next++;
+      if (compareNeighbors(item, heap[next]) >= 0) break;
+      heap[i] = heap[next];
+      i = next;
+    }
+    heap[i] = item;
+  }
+}
+
+/** Exact nearest rows, holding at most k candidates per query. */
+export function cdist_topk(
+  x: MatrixInput,
+  y: MatrixInput,
+  k: number,
   metric: Metric | Distance = "euclidean",
   { p = 2 } = {},
 ) {
-  const a = matrix(x),
+  count(k, "k");
+  const queries = asMatrix(x),
+    candidates = matrixRows(y);
+  same(queries[0].length, candidates.columns);
+  const fn = metricFn(metric, p, queries);
+  const heaps = queries.map(() => [] as Neighbor[]);
+  for (let index = 0; index < candidates.rows; index++) {
+    const row = candidates.read(index);
+    if (metric === "cosine" || metric === "correlation")
+      normalize(row, metric === "correlation");
+    for (let q = 0; q < queries.length; q++) {
+      const heap = heaps[q];
+      const distance = fn(queries[q], row);
+      retainNearest(heap, k, distance, index);
+    }
+  }
+  for (const heap of heaps) heap.sort(compareNeighbors);
+  return {
+    distances: heaps.map((heap) => heap.map((item) => item.distance)),
+    indices: heaps.map((heap) => heap.map((item) => item.index)),
+  };
+}
+
+export function pdist(
+  x: MatrixInput,
+  metric: Metric | Distance = "euclidean",
+  { p = 2 } = {},
+) {
+  const a = asMatrix(x),
     fn = metricFn(metric, p, a),
     out: number[] = [];
   for (let i = 0; i < a.length; i++)

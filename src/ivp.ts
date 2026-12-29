@@ -181,12 +181,29 @@ export function solve_ivp(
   }
   let rejected = false,
     attempts = 0;
+  const clock = new Float64Array(1);
+  const bits = new BigUint64Array(clock.buffer);
+  function minimumStep(time: number) {
+    // RK45 needs room for its intermediate times. The adjacent float can be
+    // closer in one direction at a power of two, including for negative times.
+    if (time === 0) return 10 * Number.MIN_VALUE;
+    clock[0] = time;
+    bits[0] += Math.sign(time) === dir ? 1n : -1n;
+    return 10 * Math.abs(clock[0] - time);
+  }
   while (dir * (end - t) > 0) {
     if (++attempts > max_steps) {
       status = -1;
       break;
     }
-    size = Math.min(size, max_step);
+    const minimum = minimumStep(t);
+    if (rejected && size < minimum) {
+      status = -1;
+      break;
+    }
+    if (attempts > 1 || first_step === undefined)
+      size = Math.max(size, minimum);
+    size = Math.min(max_step, size);
     const next = size >= Math.abs(end - t) ? end : t + dir * size,
       h = next - t;
     if (h === 0) {
@@ -209,7 +226,7 @@ export function solve_ivp(
             (abs[i] + rtol * Math.max(Math.abs(v), Math.abs(candidate[i]))),
         ),
       ) / Math.sqrt(n);
-    size *= clamp(0.9 * error ** -0.2, 0.2, rejected ? 1 : 10);
+    size = Math.abs(h) * clamp(0.9 * error ** -0.2, 0.2, rejected ? 1 : 10);
     if (error > 1) {
       rejected = true;
       continue;

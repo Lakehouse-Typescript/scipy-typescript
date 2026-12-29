@@ -1,4 +1,4 @@
-# SciPy TypeScript — Numerical methods and examples
+# Numerical methods and examples for SciPy TypeScript
 
 [Project and setup](README.md)
 
@@ -18,6 +18,21 @@ console.log(linalg.solve(asMatrix(coefficients), asVector(totals))); // [3, 5]
 ```
 
 The conversion takes a snapshot. Further calculations on these rows leave the original tensor and its gradients intact.
+
+## Fit measurements against a running counter
+
+When the counter starts at a large value, `linregress` centers the readings before fitting the line. The slope and intercept use the original units.
+
+```js
+import { stats } from "scipy-typescript";
+
+const start = 1e16;
+const ticks = [0, 2, 4, 6].map((step) => start + step);
+const fit = stats.linregress(ticks, [0, 2, 4, 6]);
+console.log(fit.slope, fit.intercept); // 1 -10000000000000000
+```
+
+Use differences from a local origin when individual steps are finer than the spacing between representable JavaScript numbers. For group comparisons, `ttest_ind` and `f_oneway` scale the samples together, so you can express all groups in the same convenient unit.
 
 ## Estimate a half-life
 
@@ -52,6 +67,22 @@ const solution = integrate.solve_ivp(
 );
 if (solution.status === 1) console.log(solution.t_events[0][0]); // ≈ 0.693147
 ```
+
+## Recover a trajectory from sampled velocity
+
+Pass the clock and velocity columns from a simulator such as MuJoCo directly to the cumulative integrator. A starting position aligns each result with the corresponding sample time.
+
+```ts
+import { integrate } from "scipy-typescript";
+
+const time = Float64Array.of(0, 0.1, 0.2);
+const velocity = Float64Array.of(0, -0.981, -1.962);
+const position = new Float64Array(time.length);
+integrate.cumulative_simpson(velocity, { x: time, initial: 1, out: position });
+console.log(position[2]); // 0.8038 metres
+```
+
+Both `cumulative_simpson` and `cumulative_trapezoid` return the supplied `Float64Array` when you set `out`. Use one slot per sample with `initial` and one slot per interval when you omit it. Views can share storage. Each overlapping input is copied before the first write. The default result is a fresh JavaScript array.
 
 ## Choose a module
 

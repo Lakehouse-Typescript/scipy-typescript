@@ -10,6 +10,8 @@ import {
   stats,
   type Vector,
   type Matrix,
+  type MatrixInput,
+  type MatrixBuffer,
 } from "../src/index.js";
 const x: Vector = new Float32Array([1, 2]);
 const a: Matrix = [[1, 0], Float64Array.of(0, 1)] as const;
@@ -27,6 +29,15 @@ const [distances, ids]: [number[], number[]] = new spatial.KDTree(a).query(
   x,
   2,
 );
+const view: MatrixInput = { shape: [1, 2], get: (_, j) => x[j] };
+const packed: MatrixBuffer = {
+  shape: [2, 2],
+  data: Float32Array.of(1, 2, 3, 4),
+};
+const cross: number[][] = spatial.distance.cdist(view, packed);
+const pairs: number[] = spatial.distance.pdist(packed);
+const nearest: { indices: number[][]; distances: number[][] } =
+  spatial.distance.cdist_topk(a, view, 1, "minkowski", { p: 3 });
 const peaks: signal.PeakProperties = signal.find_peaks([0, d, 0])[1];
 const [solution, info]: [number[], number] = sparse.linalg.cg(m, x);
 const event: integrate.OdeEvent = (_, y) => y[0];
@@ -42,6 +53,9 @@ export const check = [
   ids,
   id,
   peaks.widths,
+  cross,
+  pairs,
+  nearest,
   solution,
   info,
   result.sol?.(1),

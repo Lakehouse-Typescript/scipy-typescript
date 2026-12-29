@@ -3,7 +3,6 @@ import {
   count,
   finite,
   increasing,
-  range,
   same,
   sum,
   vector,
@@ -22,70 +21,155 @@ export interface SampleOptions {
   dx?: number;
 }
 type Spacing = Vector | SampleOptions;
-function samples(values: Vector, options: Spacing) {
-  const y = vector(values, "y");
-  const { x, dx = 1 } = "length" in options ? { x: options } : options;
-  const points =
-    x === undefined
-      ? range(y.length).map((i) => i * finite(dx, "dx"))
-      : vector(x, "x");
-  same(y.length, points.length);
-  return { y, x: points };
+type CumulativeOptions = Spacing & { initial?: number; out?: Float64Array };
+
+function column(v: Vector, name: string, out?: Vector) {
+  check(
+    v != null && Number.isSafeInteger(v.length) && v.length > 0,
+    name + " must contain at least 1 values",
+  );
+  // A recorder can place multiple columns in one buffer. Copy just the
+  // overlapping inputs so that even a shifted in-place write is safe.
+  if (
+    ArrayBuffer.isView(v) &&
+    ArrayBuffer.isView(out) &&
+    v.buffer === out.buffer &&
+    v.byteOffset < out.byteOffset + out.byteLength &&
+    out.byteOffset < v.byteOffset + v.byteLength
+  )
+    return vector(v, name);
+  for (let i = 0; i < v.length; i++) {
+    if (!Number.isFinite(v[i])) throw new RangeError(name + " must be finite");
+  }
+  return v;
 }
-function trapezoids(y: number[], x: number[]) {
-  return y.slice(1).map((v, i) => ((x[i + 1] - x[i]) * (v + y[i])) / 2);
+
+function sampled(
+  values: Vector,
+  options: Spacing,
+  quadratic: boolean,
+  output?: number[] | Float64Array,
+  initial?: number,
+) {
+  const y = column(values, "y", output);
+  const spacing = "length" in options ? { x: options } : options;
+  const x =
+    spacing.x === undefined ? undefined : column(spacing.x, "x", output);
+  const dx = x || spacing.dx === undefined ? 1 : finite(spacing.dx, "dx");
+  if (x) same(y.length, x.length);
+  const parabolic = quadratic && y.length >= 3;
+  if (parabolic && output && x) increasing(x);
+
+  let total = initial === undefined ? 0 : finite(initial),
+    correction = 0,
+    offset = 0;
+  if (output && initial !== undefined) output[offset++] = initial;
+  for (let i = 0; i < y.length - 1; i++) {
+    const width = x ? x[i + 1] - x[i] : dx;
+    const reverse = i % 2 !== 0 || i === y.length - 2;
+    const a = y[reverse ? i + 1 : i],
+      b = y[reverse ? i : i + 1];
+    const pair = a + b;
+    let mean = Number.isFinite(pair) ? pair / 2 : a / 2 + b / 2;
+    if (parabolic) {
+      const c = y[reverse ? i - 1 : i + 2];
+      let ratio = 1,
+        fraction = 0.5,
+        k = dx;
+      if (x) {
+        k = reverse ? x[i] - x[i - 1] : x[i + 2] - x[i + 1];
+        check(
+          width !== 0 && k !== 0 && width + k !== 0,
+          "Simpson samples need distinct coordinates",
+        );
+        ratio = width / k;
+        fraction =
+          Math.abs(width) > Math.abs(k)
+            ? 1 / (1 + k / width)
+            : ratio / (1 + ratio);
+      }
+      // Integrate the quadratic as a trapezoid plus a curvature correction.
+      // Differencing first preserves a constant signal on uneven time grids.
+      const delta = b - c;
+      const slope = Number.isFinite(ratio)
+        ? delta * ratio
+        : (delta / k) * width;
+      const bend = b - a + slope;
+      // If the differences overflow, apply the quadrature weight first.
+      mean += Number.isFinite(bend)
+        ? (fraction / 6) * bend
+        : fraction * (b / 6 - a / 6 + (b / 6 - c / 6) * ratio);
+    }
+    const area = width * mean;
+    const next = total + area;
+    if (Number.isFinite(next))
+      correction +=
+        Math.abs(total) >= Math.abs(area)
+          ? total - next + area
+          : area - next + total;
+    total = next;
+    if (output) output[offset++] = total + correction;
+  }
+  return total + correction;
 }
-function cumulative(parts: number[], initial?: number) {
-  let value = initial === undefined ? 0 : finite(initial);
-  const out = parts.map((x) => (value += x));
-  if (initial !== undefined) out.unshift(initial);
-  return out;
+
+function cumulative(
+  values: Vector,
+  options: CumulativeOptions,
+  quadratic: boolean,
+) {
+  const { initial, out } = options;
+  const n = count(values.length, "y length") - (initial === undefined ? 1 : 0);
+  if (out !== undefined) {
+    check(out instanceof Float64Array, "out must be a Float64Array");
+    same(n, out.length, "Unexpected output length");
+  }
+  const result = out ?? new Array<number>(n);
+  sampled(values, options, quadratic, result, initial);
+  return result;
 }
+
 export function trapezoid(values: Vector, options: Spacing = {}) {
-  const { x, y } = samples(values, options);
-  return sum(trapezoids(y, x));
+  return sampled(values, options, false);
 }
+export function cumulative_trapezoid<T extends Float64Array>(
+  values: Vector,
+  options: CumulativeOptions & { out: T },
+): T;
 export function cumulative_trapezoid(
   values: Vector,
-  options: Spacing & { initial?: number } = {},
+  options?: CumulativeOptions & { out?: undefined },
+): number[];
+export function cumulative_trapezoid(
+  values: Vector,
+  options?: CumulativeOptions,
+): number[] | Float64Array;
+export function cumulative_trapezoid(
+  values: Vector,
+  options: CumulativeOptions = {},
 ) {
-  const { x, y } = samples(values, options);
-  return cumulative(trapezoids(y, x), options.initial);
-}
-function simpsonParts(y: number[], x: number[]) {
-  if (y.length < 3) return trapezoids(y, x);
-  const parts: number[] = [];
-  for (let i = 0; i < y.length - 1; i++) {
-    const reverse = i % 2 !== 0 || i === y.length - 2;
-    const a = reverse ? i + 1 : i,
-      b = reverse ? i : i + 1,
-      c = reverse ? i - 1 : i + 2;
-    const h = x[b] - x[a],
-      k = x[c] - x[b];
-    check(
-      h !== 0 && k !== 0 && h + k !== 0,
-      "Simpson samples need distinct coordinates",
-    );
-    const r = h / (h + k),
-      s = (r * h) / k;
-    parts.push(
-      ((x[i + 1] - x[i]) / 6) *
-        ((3 - r) * y[a] + (3 + r + s) * y[b] - s * y[c]),
-    );
-  }
-  return parts;
+  return cumulative(values, options, false);
 }
 export function simpson(values: Vector, options: Spacing = {}) {
-  const { x, y } = samples(values, options);
-  return sum(simpsonParts(y, x));
+  return sampled(values, options, true);
 }
+export function cumulative_simpson<T extends Float64Array>(
+  values: Vector,
+  options: CumulativeOptions & { out: T },
+): T;
 export function cumulative_simpson(
   values: Vector,
-  options: Spacing & { initial?: number } = {},
+  options?: CumulativeOptions & { out?: undefined },
+): number[];
+export function cumulative_simpson(
+  values: Vector,
+  options?: CumulativeOptions,
+): number[] | Float64Array;
+export function cumulative_simpson(
+  values: Vector,
+  options: CumulativeOptions = {},
 ) {
-  const { x, y } = samples(values, options);
-  increasing(x);
-  return cumulative(simpsonParts(y, x), options.initial);
+  return cumulative(values, options, true);
 }
 
 const nodes = [

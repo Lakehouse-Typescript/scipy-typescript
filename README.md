@@ -1,19 +1,23 @@
-# SciPy TypeScript — Numerical computing for Node.js and browsers
+# SciPy TypeScript
 
-Solve linear systems, fit curves and integrate differential equations in TypeScript or JavaScript. The library uses double-precision arithmetic and ships as ES modules with zero runtime dependencies.
+Fit curves to measurements, solve linear systems and integrate differential equations in Node.js or a browser. The library ships as ES modules with double-precision arithmetic and zero runtime dependencies.
 
 Node.js 20+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/scipy-typescript/blob/main/FEATURES.md) · [Numerical methods and examples](GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE) · [Notices](NOTICE)
 
 ## Quick start
 
-From the checkout, run the [curve fit](examples/fit.mjs) and [signal analysis](examples/spectrum.mjs) demos.
+Run the [curve fit](examples/fit.mjs) and [signal analysis](examples/spectrum.mjs) demos from the repository root.
 
 ```sh
 npm ci
 npm run demo
 ```
 
-Save this as `solve.mjs` in the built checkout and run `node solve.mjs`. The linear system has solution `[2, 3]`. The area under one half-cycle of sine is 2.
+The first demo estimates a half-life of about `0.852` from seven measurements. The second picks out two frequencies in a signal, 40 Hz and 92 Hz.
+
+## Solve a linear system
+
+Find the values of x and y that satisfy both `3x + y = 9` and `x + 2y = 8`. Save the code as `solve.mjs` in the repository root and run `node solve.mjs`.
 
 ```js
 import { linalg, integrate, stats } from "scipy-typescript";
@@ -25,6 +29,8 @@ console.log(x);                       // [2, 3]
 console.log(area, error);             // 2 and an estimated absolute error
 console.log(stats.norm.ppf(0.975));   // ≈ 1.96
 ```
+
+The solution is `[2, 3]`. The remaining lines give the area under half a sine wave (2) and the 97.5th percentile of the standard normal distribution (about 1.96).
 
 ## Guides
 

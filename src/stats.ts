@@ -1,7 +1,6 @@
 import {
   check,
   clamp,
-  dot,
   finite,
   matrix,
   maxabs,
@@ -49,19 +48,6 @@ function avg(x: Vector) {
 function sampleMean(a: number[]) {
   return a.length && a.every((v) => v === a[0]) ? a[0] : avg(a);
 }
-function moments(a: number[], ddof = 1) {
-  const mean = sampleMean(a);
-  const d = a.map((x) => x - mean),
-    s = norm2(d),
-    n = a.length;
-  return {
-    mean,
-    d,
-    s,
-    n,
-    variance: n > ddof ? (s / Math.sqrt(n - ddof)) ** 2 : NaN,
-  };
-}
 export function describe(
   x: Vector,
   {
@@ -101,18 +87,38 @@ export function kurtosis(
 ) {
   return describe(x, options).kurtosis + (fisher ? 0 : 3);
 }
-// Reuse the private sample buffer for deviations. Center about an observed
-// value so adjacent floats retain their spread even if the midpoint rounds.
-function centeredSample(a: number[]) {
-  const size = maxabs(a), n = a.length;
-  let scale = 1;
-  if (size > 0 && Number.isFinite(size) && (size > 1e150 || size < 1e-150))
-    scale = 2 ** Math.min(1023, Math.floor(Math.log2(size)));
-  const origin = a[0] / scale;
+// A shared power of two keeps group differences in the same units without
+// rounding adjacent floating-point observations together.
+function sampleScale(size: number) {
+  return size > 0 && Number.isFinite(size)
+    ? 2 ** Math.min(1023, Math.floor(Math.log2(size)))
+    : 1;
+}
+// Reuse the private sample buffer for deviations. Keep the offset separate
+// from the origin so even a midpoint between adjacent floats survives.
+function shiftedSample(a: number[], scale = sampleScale(maxabs(a))) {
+  const n = a.length;
+  const origin = a.some((v) => (v < 0) !== (a[0] < 0)) ? 0 : a[0] / scale;
   for (let i = 0; i < n; i++) a[i] = a[i] / scale - origin;
-  const offset = sum(a) / n;
+  return { n, scale, origin, offset: sum(a) / n };
+}
+function centeredSample(a: number[], scale?: number) {
+  const shifted = shiftedSample(a, scale);
+  const { n, offset } = shifted;
   for (let i = 0; i < n; i++) a[i] -= offset;
-  return { d: a, s: norm2(a), n, scale, origin, offset };
+  return { ...shifted, d: a, s: norm2(a) };
+}
+function centeredGroups(samples: number[][]) {
+  const scale = sampleScale(
+    samples.reduce((size, values) => Math.max(size, maxabs(values)), 0),
+  );
+  const groups = samples.map((values) => centeredSample(values, scale));
+  const first = groups[0];
+  return groups.map(({ origin, offset, n, s }) => ({
+    mean: sum([origin, -first.origin, offset, -first.offset]),
+    n,
+    s,
+  }));
 }
 export function sem(
   x: Vector,
@@ -270,20 +276,25 @@ export function ttest_1samp(
   popmean: number,
   { alternative, nan_policy }: TestOptions = {},
 ) {
-  const { mean, n, variance } = moments(sample(x, nan_policy));
-  return tResult(
-    (mean - popmean) / Math.sqrt(variance / n),
-    n - 1,
-    alternative,
-  );
+  const values = sample(x, nan_policy);
+  const scale = sampleScale(Math.max(maxabs(values), Math.abs(popmean)));
+  const { n, s, origin, offset } = centeredSample(values, scale);
+  const difference = sum([origin, -popmean / scale, offset]);
+  return tResult(difference / (s / Math.sqrt(n * (n - 1))), n - 1, alternative);
 }
 export function ttest_rel(x: Vector, y: Vector, options: TestOptions = {}) {
   same(x.length, y.length);
-  return ttest_1samp(
-    Array.from(x, (v, i) => v - y[i]),
-    0,
-    options,
-  );
+  const differences = Array.from(x, (v, i) => v - y[i]);
+  // Opposite finite endpoints can have an unrepresentable difference.
+  if (
+    differences.some(
+      (d, i) =>
+        !Number.isFinite(d) && Number.isFinite(x[i]) && Number.isFinite(y[i]),
+    )
+  ) {
+    for (let i = 0; i < x.length; i++) differences[i] = x[i] / 2 - y[i] / 2;
+  }
+  return ttest_1samp(differences, 0, options);
 }
 export function ttest_ind(
   x: Vector,
@@ -294,17 +305,17 @@ export function ttest_ind(
     nan_policy,
   }: TestOptions & { equal_var?: boolean } = {},
 ) {
-  const a = moments(sample(x, nan_policy)),
-    b = moments(sample(y, nan_policy));
-  const vx = a.variance / a.n,
-    vy = b.variance / b.n;
+  const [a, b] = centeredGroups([sample(x, nan_policy), sample(y, nan_policy)]);
   let df = a.n + b.n - 2,
     se: number;
   if (equal_var)
-    se = Math.sqrt(((a.s * a.s + b.s * b.s) / df) * (1 / a.n + 1 / b.n));
+    se = Math.hypot(a.s, b.s) * Math.sqrt((1 / a.n + 1 / b.n) / df);
   else {
-    se = Math.sqrt(vx + vy);
-    df = (vx + vy) ** 2 / ((vx * vx) / (a.n - 1) + (vy * vy) / (b.n - 1));
+    const sx = a.s / Math.sqrt(a.n * (a.n - 1)),
+      sy = b.s / Math.sqrt(b.n * (b.n - 1));
+    se = Math.hypot(sx, sy);
+    // Welch's formula is homogeneous. Normalize before the fourth powers.
+    df = 1 / ((sx / se) ** 4 / (a.n - 1) + (sy / se) ** 4 / (b.n - 1));
     if (Number.isNaN(df)) df = 1;
   }
   return tResult((a.mean - b.mean) / se, df, alternative);
@@ -372,43 +383,55 @@ export function linregress(
   { alternative, nan_policy }: TestOptions = {},
 ) {
   const [u, v] = paired(x, y, nan_policy),
-    a = moments(u),
-    b = moments(v);
-  check(a.n >= 2 && a.s !== 0, "Regression requires two distinct x values");
-  const sx = maxabs(a.d),
-    sy = maxabs(b.d);
-  const dx = a.d.map((v) => v / sx),
-    dy = b.d.map((v) => v / sy);
-  const xy = dot(dx, dy),
-    xx = dot(dx, dx),
-    yy = dot(dy, dy);
+    a = shiftedSample(u),
+    b = shiftedSample(v);
+  let xx = 0, yy = 0, xy = 0;
+  for (let i = 0; i < a.n; i++) {
+    const dx = u[i] - a.offset, dy = v[i] - b.offset;
+    xx += dx * dx;
+    yy += dy * dy;
+    xy += dx * dy;
+  }
+  check(a.n >= 2 && xx !== 0, "Regression requires two distinct x values");
   const rvalue = clamp(xy / Math.sqrt(xx * yy), -1, 1);
-  const slope = sy === 0 ? 0 : (xy / xx) * (sy / sx),
-    intercept = b.mean - slope * a.mean,
-    df = a.n - 2;
+  const slope = xy / xx, df = a.n - 2;
+  // Subtract the trend before centering to retain small residuals even when
+  // the correlation rounds to 1.
+  for (let i = 0; i < a.n; i++) v[i] -= slope * u[i];
+  const residualMean = sum(v) / a.n;
+  const intercept = sum([b.origin, -slope * a.origin, residualMean]);
+  for (let i = 0; i < a.n; i++) v[i] -= residualMean;
   const stderr =
-    df === 0 ? 0 : (b.s / a.s) * Math.sqrt((1 - rvalue * rvalue) / df);
+    df === 0 ? 0 : yy === 0 ? NaN : norm2(v) / Math.sqrt(df * xx);
+  function slopeUnits(value: number) {
+    const ratio = b.scale / a.scale;
+    if (ratio === Infinity) return (value * b.scale) / a.scale;
+    if (ratio < 2 ** -1022) return (value / a.scale) * b.scale;
+    return value * ratio;
+  }
   const pvalue =
     df === 0
-      ? +(b.s === 0)
+      ? +(yy === 0)
       : probability(
-          rvalue *
-            Math.sqrt(df / ((1 - rvalue + 1e-20) * (1 + rvalue + 1e-20))),
+          stderr === 0
+            ? rvalue * Math.sqrt(df / (2e-20))
+            : slope / stderr,
           df,
           alternative,
         );
   return {
-    slope,
-    intercept,
+    slope: slopeUnits(slope),
+    intercept: intercept * b.scale,
     rvalue,
     pvalue,
-    stderr,
-    intercept_stderr: stderr * Math.hypot(a.mean, a.s / Math.sqrt(a.n)),
+    stderr: slopeUnits(stderr),
+    intercept_stderr:
+      stderr * Math.hypot(a.origin + a.offset, Math.sqrt(xx / a.n)) * b.scale,
   };
 }
 export function f_oneway(...samples: Vector[]) {
   check(samples.length >= 2, "Expected at least two groups");
-  const groups = samples.map((x) => moments(vector(x)));
+  const groups = centeredGroups(samples.map((x) => vector(x)));
   const n = sum(groups.map((g) => g.n)),
     mean = sum(groups.map((g) => g.n * g.mean)) / n,
     k = groups.length;
@@ -479,7 +502,8 @@ export function gaussian_kde(
     typeof bw_method === "number"
       ? bw_method
       : (data.length * (bw_method === "silverman" ? 0.75 : 1)) ** -0.2;
-  const h = finite(factor) * Math.sqrt(moments(data).variance);
+  const { s, scale } = centeredSample(data.slice());
+  const h = finite(factor) * (s / Math.sqrt(data.length - 1)) * scale;
   check(h > 0, "Kernel bandwidth must be positive");
   const pdf = (x: number) =>
     sum(data.map((v) => Math.exp(-0.5 * ((x - v) / h) ** 2))) /
