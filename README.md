@@ -2,7 +2,7 @@
 
 Fit curves to measurements, solve linear systems and integrate differential equations in Node.js or a browser. The library ships as ES modules with double-precision arithmetic and zero runtime dependencies.
 
-Node.js 20+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/scipy-typescript/blob/main/FEATURES.md) · [Numerical methods and examples](GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE) · [Notices](NOTICE)
+Node.js 20+ · [Quick start](#quick-start) · [Next step](#check-a-solution-by-substitution) · [Features](https://github.com/Lakehouse-Typescript/scipy-typescript/blob/main/FEATURES.md) · [Numerical methods and examples](GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE) · [Notices](NOTICE)
 
 ## Quick start
 
@@ -31,6 +31,10 @@ console.log(stats.norm.ppf(0.975));   // ≈ 1.96
 ```
 
 The solution is `[2, 3]`. The remaining lines give the area under half a sine wave (2) and the 97.5th percentile of the standard normal distribution (about 1.96).
+
+## Check a solution by substitution
+
+The [unit price example](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs/blob/main/docs/guides/independent-packages.md#calculate-unit-prices) solves two equations and gets `3` and `5`. Substitute the prices into both bundles to recover the original totals, `11` and `13`.
 
 ## Guides
 
