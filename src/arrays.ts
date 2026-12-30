@@ -37,20 +37,27 @@ export interface MatrixBuffer {
 export type MatrixInput = Matrix | ArrayView | MatrixBuffer;
 
 // Each read owns its row, allowing angular distances to normalize in place.
-export function matrixRows(input: MatrixInput) {
+export function matrixRows(
+  input: MatrixInput,
+  options: { allowEmpty?: boolean; value?: (x: number) => number } = {},
+) {
+  const min = options.allowEmpty ? 0 : 1;
+  const value = options.value ?? finite;
   check(input !== null && typeof input === "object", "Expected a matrix");
   if (!("shape" in input)) {
     check(
       Array.isArray(input) && input.length,
       "matrix must have at least one row",
     );
-    const columns = count(input[0]?.length, "columns");
+    const columns = count(input[0]?.length, "columns", min);
     return {
       rows: input.length,
       columns,
       read(i: number) {
-        const row = vector(input[i], "matrix");
-        same(row.length, columns, "matrix must be rectangular");
+        const source = input[i];
+        same(source?.length, columns, "matrix must be rectangular");
+        const row = new Array<number>(columns);
+        for (let j = 0; j < columns; j++) row[j] = value(source[j]);
         return row;
       },
     };
@@ -60,8 +67,8 @@ export function matrixRows(input: MatrixInput) {
     Array.isArray(shape) && shape.length === 2,
     "Expected a two-dimensional array",
   );
-  const rows = count(shape[0], "rows");
-  const columns = count(shape[1], "columns");
+  const rows = count(shape[0], "rows", min);
+  const columns = count(shape[1], "columns", min);
   if ("get" in input) {
     check(typeof input.get === "function", "Expected a coordinate reader");
     return {
@@ -69,7 +76,7 @@ export function matrixRows(input: MatrixInput) {
       columns,
       read(i: number) {
         const row = new Array<number>(columns);
-        for (let j = 0; j < columns; j++) row[j] = finite(input.get(i, j));
+        for (let j = 0; j < columns; j++) row[j] = value(input.get(i, j));
         return row;
       },
     };
@@ -88,13 +95,15 @@ export function matrixRows(input: MatrixInput) {
   );
   count(offset, "offset", 0);
   const [step, lane] = strides;
-  const lastRow = (rows - 1) * step;
-  const lastColumn = (columns - 1) * lane;
+  const empty = rows === 0 || columns === 0;
+  const lastRow = empty ? 0 : (rows - 1) * step;
+  const lastColumn = empty ? 0 : (columns - 1) * lane;
   check(
     Number.isSafeInteger(lastRow) &&
       Number.isSafeInteger(lastColumn) &&
       offset + Math.min(0, lastRow) + Math.min(0, lastColumn) >= 0 &&
-      offset + Math.max(0, lastRow) + Math.max(0, lastColumn) < data.length,
+      offset + Math.max(0, lastRow) + Math.max(0, lastColumn) <=
+        data.length - (empty ? 0 : 1),
     "Matrix view exceeds its storage",
   );
   return {
@@ -103,7 +112,7 @@ export function matrixRows(input: MatrixInput) {
     read(i: number) {
       const row = new Array<number>(columns);
       for (let j = 0, k = offset + i * step; j < columns; j++, k += lane)
-        row[j] = finite(data[k]);
+        row[j] = value(data[k]);
       return row;
     },
   };

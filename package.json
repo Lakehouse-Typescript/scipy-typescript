@@ -116,14 +116,18 @@
     "test:browser": "npm run build && node scripts/browser.mjs",
     "test:package": "node scripts/package.mjs",
     "demo": "npm run build && node examples/fit.mjs && node examples/spectrum.mjs",
-    "coverage": "npm run build && node --experimental-test-coverage --test-coverage-include='dist/*.js' --test test/*.test.mjs",
+    "coverage": "npm run build && node --experimental-test-coverage --test-coverage-include='dist/**/*.js' --test test/*.test.mjs",
     "bench": "npm run build && node scripts/bench.mjs",
     "format": "prettier --write src test examples scripts reference/*.mjs package.json tsconfig*.json",
     "prepack": "npm run build",
     "test:live": "npm run build && node reference/live.mjs",
-    "test:stress": "npm run build && node scripts/stress.mjs"
+    "test:stress": "npm run build && node scripts/stress.mjs",
+    "lint": "node scripts/lint.mjs",
+    "lint:folders": "node scripts/lint.mjs --folders",
+    "lint:code": "oxlint . --disable-nested-config --format unix"
   },
   "devDependencies": {
+    "oxlint": ">=1.95.0",
     "typescript": ">=5.7",
     "prettier": ">=3"
   }

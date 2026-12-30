@@ -9,8 +9,8 @@ import {
   zeros,
   type Matrix,
   type Vector,
-} from "./core.js";
-import { pdist, squareform, type Metric } from "./distance.js";
+} from "../core.js";
+import { pdist, squareform, type Metric } from "../distance.js";
 export type LinkageMethod =
   | "single"
   | "complete"

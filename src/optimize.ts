@@ -1,3 +1,4 @@
+import { matrixRows, type MatrixInput } from "./arrays.js";
 import {
   check,
   checkedOutput,
@@ -506,44 +507,90 @@ export function rosen_der(x: Vector) {
   );
 }
 
-/** Rectangular assignment using shortest augmenting paths and dual potentials. */
+/** Match every entry of the shorter axis. Positive infinity excludes a pair
+ * for minimization, and negative infinity excludes it for maximization. */
 export function linear_sum_assignment(
-  cost_matrix: Matrix,
+  cost_matrix: MatrixInput,
   { maximize = false } = {},
 ): [row_ind: number[], col_ind: number[]] {
-  const input = matrix(cost_matrix),
-    swapped = input.length > input[0].length;
-  const cost = swapped ? transpose(input) : input;
-  const n = cost.length,
-    m = cost[0].length;
-  const u = zeros(n + 1),
-    v = zeros(m + 1),
-    row = zeros(m + 1),
-    previous = zeros(m + 1);
+  const sign = maximize ? -1 : 1;
+  const input = matrixRows(cost_matrix, {
+    allowEmpty: true,
+    value(x) {
+      check(
+        typeof x === "number" && sign * x > -Infinity,
+        "Cost matrix contains invalid numeric entries",
+      );
+      return sign * x;
+    },
+  });
+  const swapped = input.rows > input.columns;
+  const n = Math.min(input.rows, input.columns);
+  const m = Math.max(input.rows, input.columns);
+  if (n === 0) {
+    // Ragged row arrays must still fail even when the first row is empty.
+    if (Array.isArray(cost_matrix))
+      for (let i = 0; i < input.rows; ++i) input.read(i);
+    return [[], []];
+  }
+  const cost = new Float64Array(n * m);
+  for (let i = 0; i < input.rows; ++i) {
+    const values = input.read(i);
+    if (swapped) {
+      for (let j = 0; j < n; ++j) cost[j * m + i] = values[j];
+    } else cost.set(values, i * m);
+  }
+  return assign(cost, n, m, swapped);
+}
+
+/** Shortest augmenting paths with one-based indices and a dummy column zero. */
+function assign(
+  cost: Float64Array,
+  n: number,
+  m: number,
+  swapped: boolean,
+): [number[], number[]] {
+  const u = new Float64Array(n + 1),
+    v = new Float64Array(m + 1);
+  const row = new Uint32Array(m + 1),
+    previous = new Uint32Array(m + 1);
+  const used = new Uint8Array(m + 1),
+    best = new Float64Array(m + 1);
   for (let i = 1; i <= n; i++) {
     row[0] = i;
-    const used = Array<boolean>(m + 1).fill(false),
-      best = zeros(m + 1).fill(Infinity);
+    used.fill(0);
+    best.fill(Infinity);
     let j = 0;
     do {
-      used[j] = true;
-      const r = row[j];
+      used[j] = 1;
+      const r = row[j],
+        at = (r - 1) * m;
       let delta = Infinity,
         next = 0;
-      for (let k = 1; k <= m; k++)
-        if (!used[k]) {
-          const reduced =
-            (maximize ? -1 : 1) * cost[r - 1][k - 1] - u[r] - v[k];
+      for (let k = 1; k <= m; k++) {
+        if (used[k]) continue;
+        const value = cost[at + k - 1];
+        if (value !== Infinity) {
+          const reduced = value - u[r] - v[k];
+          check(
+            Number.isFinite(reduced),
+            "Assignment costs exceed numerical range",
+          );
           if (reduced < best[k]) {
             best[k] = reduced;
             previous[k] = j;
           }
-          if (best[k] < delta) {
-            delta = best[k];
-            next = k;
-          }
         }
-      check(Number.isFinite(delta), "Assignment costs exceed numerical range");
+        // An equally cheap free column completes the path immediately.
+        if (
+          best[k] < delta ||
+          (best[k] === delta && row[next] !== 0 && row[k] === 0)
+        ) {
+          delta = best[k];
+          next = k;
+        }
+      }
+      check(Number.isFinite(delta), "Cost matrix is infeasible");
       for (let k = 0; k <= m; k++) {
         if (used[k]) {
           u[row[k]] += delta;
@@ -558,9 +605,13 @@ export function linear_sum_assignment(
       j = k;
     } while (j !== 0);
   }
-  const pairs: number[][] = [];
-  for (let j = 1; j <= m; j++)
-    if (row[j]) pairs.push(swapped ? [j - 1, row[j] - 1] : [row[j] - 1, j - 1]);
-  pairs.sort((a, b) => a[0] - b[0]);
-  return [pairs.map((p) => p[0]), pairs.map((p) => p[1])];
+  const rows = new Array<number>(n),
+    columns = new Array<number>(n);
+  for (let j = 1, index = 0; j <= m; ++j) {
+    if (!row[j]) continue;
+    const i = swapped ? index++ : row[j] - 1;
+    rows[i] = swapped ? j - 1 : i;
+    columns[i] = swapped ? row[j] - 1 : j - 1;
+  }
+  return [rows, columns];
 }

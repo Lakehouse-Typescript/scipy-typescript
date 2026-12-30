@@ -1,2 +1,2 @@
-export * as hierarchy from "./hierarchy.js";
-export * as vq from "./vq.js";
+export * as hierarchy from "./cluster/hierarchy.js";
+export * as vq from "./cluster/vq.js";

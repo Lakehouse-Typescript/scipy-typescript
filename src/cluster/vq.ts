@@ -10,7 +10,7 @@ import {
   sum,
   zeros,
   type Matrix,
-} from "./core.js";
+} from "../core.js";
 export function whiten(obs: Matrix) {
   const x = matrix(obs);
   const scales = x[0].map((_, j) => {

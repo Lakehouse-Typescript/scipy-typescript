@@ -10,9 +10,9 @@ import {
   vector,
   zeros,
   type Vector,
-} from "./core.js";
-import type { CSRMatrix, Shape } from "./sparse.js";
-import { LinAlgError } from "./linalg.js";
+} from "../core.js";
+import type { CSRMatrix, Shape } from "../sparse.js";
+import { LinAlgError } from "../linalg.js";
 
 export interface LinearOperator {
   readonly shape: Shape;

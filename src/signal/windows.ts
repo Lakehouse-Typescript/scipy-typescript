@@ -1,4 +1,4 @@
-import { check, count, positive, range } from "./core.js";
+import { check, count, positive, range } from "../core.js";
 function windowSamples(n: number, sym: boolean, fn: (u: number) => number) {
   count(n, "length", 0);
   if (n < 2) return n ? [1] : [];

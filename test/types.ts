@@ -68,3 +68,10 @@ linalg.solve(a, ["a", "b"]);
 optimize.minimize(([x]) => Math.sin(x), [1], { method: "unknown" });
 // @ts-expect-error A vector has one dimension.
 fft.rfft(a);
+
+const chosen: [number[], number[]] = optimize.linear_sum_assignment(view);
+const best: [number[], number[]] = optimize.linear_sum_assignment(packed, {
+  maximize: true,
+});
+void chosen;
+void best;

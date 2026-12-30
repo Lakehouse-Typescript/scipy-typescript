@@ -12,10 +12,10 @@ import {
 } from "./core.js";
 import { rfft, irfft, rfftfreq, type Complex } from "./fft.js";
 import { pinv, solve } from "./linalg.js";
-import { get_window, type WindowName } from "./windows.js";
-export * as windows from "./windows.js";
+import { get_window, type WindowName } from "./signal/windows.js";
+export * as windows from "./signal/windows.js";
 export { get_window, type WindowName };
-export * from "./peaks.js";
+export * from "./signal/peaks.js";
 export type ConvolutionMode = "full" | "valid" | "same";
 function crop(x: number[], n: number, m: number, mode: ConvolutionMode) {
   if (mode === "full") return x;

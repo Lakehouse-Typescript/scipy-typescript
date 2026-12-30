@@ -1,4 +1,4 @@
-import { check, count, finite, range, vector, type Vector } from "./core.js";
+import { check, count, finite, range, vector, type Vector } from "../core.js";
 
 type Condition = number | readonly [number | null, number | null];
 export interface PeakOptions {

@@ -11,8 +11,8 @@ import {
   type Matrix,
   type Vector,
 } from "./core.js";
-export * as linalg from "./sparse-linalg.js";
-export * as csgraph from "./csgraph.js";
+export * as linalg from "./sparse/sparse-linalg.js";
+export * as csgraph from "./sparse/csgraph.js";
 export type Shape = readonly [number, number];
 type Entry = readonly [row: number, column: number, value: number];
 function dimension(shape: Shape) {
