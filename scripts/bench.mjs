@@ -35,6 +35,13 @@ const taps = signal.firwin(1025, 0.25);
 time("rfft 16384", () => fft.rfft(samples));
 time("rfft 10007", () => fft.rfft(samples.subarray(0, 10007)));
 time("Welch 16384", () => signal.welch(samples));
+const tones = Float64Array.from(
+  { length: 16384 },
+  (_, i) => Math.sin(i * 0.171) + Math.sin(i * 0.3),
+);
+for (const size of [3, 255, 1023]) {
+  time(`medfilt 16384, window ${size}`, () => signal.medfilt(tones, size));
+}
 time("lfilter_zi 1025 taps", () => signal.lfilter_zi(taps, [1]));
 time("freqz 1025 taps x 512 frequencies", () => signal.freqz(taps));
 time("SVD 64 x 24", () => linalg.svdvals(dense));

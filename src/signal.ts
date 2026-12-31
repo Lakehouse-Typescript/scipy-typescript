@@ -17,6 +17,7 @@ import { LinAlgError, pinv } from "./linalg.js";
 import { get_window, type WindowName } from "./signal/windows.js";
 export * as windows from "./signal/windows.js";
 export { get_window, type WindowName };
+export { medfilt } from "./signal/medfilt.js";
 export * from "./signal/peaks.js";
 export type ConvolutionMode = "full" | "valid" | "same";
 function crop(x: number[], n: number, m: number, mode: ConvolutionMode) {
@@ -98,17 +99,6 @@ export function detrend(x: Vector, type: "constant" | "linear" = "linear") {
         (a.length * (a.length ** 2 - 1))
       : 0;
   return a.map((v, i) => v - mean - slope * (i - center));
-}
-export function medfilt(x: Vector, kernel_size = 3) {
-  const a = vector(x),
-    radius = Math.floor(count(kernel_size, "kernel_size") / 2);
-  check(kernel_size % 2 === 1, "Expected odd kernel size");
-  return a.map(
-    (_, i) =>
-      range(kernel_size)
-        .map((k) => a[i + k - radius] ?? 0)
-        .sort((x, y) => x - y)[radius],
-  );
 }
 export function savgol_coeffs(
   window_length: number,
