@@ -2,14 +2,19 @@ import {
   check,
   count,
   matrix,
-  euclideanNorm,
   range,
   same,
   vector,
   type Matrix,
   type Vector,
 } from "./core.js";
-import { cdist, minkowski } from "./distance.js";
+import { cdist } from "./distance.js";
+import { minkowskiMetric } from "./spatial/minkowski.js";
+import {
+  compareNeighbors,
+  retainNearest,
+  type Neighbor,
+} from "./spatial/neighbors.js";
 export * as distance from "./distance.js";
 
 interface TreeNode {
@@ -44,22 +49,33 @@ export class KDTree {
   private visit(
     x: Vector,
     p: number,
-    radius: () => number,
-    accept: (distance: number, i: number) => void,
+    radius: number,
+    accept: (distance: number, i: number) => number,
   ) {
     const q = vector(x);
     same(q.length, this.m);
     check(p >= 1, "Expected p >= 1");
-    const search = (node?: TreeNode) => {
-      if (!node) return;
+    const distance = minkowskiMetric(p);
+    const search = (node: TreeNode) => {
       const { axis, index, left, right } = node,
         point = this.data[index],
-        delta = q[axis] - point[axis];
-      search(delta < 0 ? left : right);
-      if (Math.abs(delta) > radius()) return;
-      const d = p === 2 ? euclideanNorm(q, point) : minkowski(q, point, p);
-      if (d <= radius()) accept(d, index);
-      search(delta < 0 ? right : left);
+        delta = q[axis] - point[axis],
+        near = delta < 0 ? left : right,
+        far = delta < 0 ? right : left;
+      if (near) {
+        search(near);
+      }
+      // The near subtree may have tightened the bound. Keep ties for index ordering.
+      if (Math.abs(delta) > radius) {
+        return;
+      }
+      const d = distance(q, point);
+      if (d <= radius) {
+        radius = accept(d, index);
+      }
+      if (far) {
+        search(far);
+      }
     };
     search(this.tree);
   }
@@ -80,41 +96,34 @@ export class KDTree {
   ): [number[], number[]] | [number, number] {
     count(k, "k");
     check(distance_upper_bound >= 0, "Invalid distance bound");
-    const d: number[] = [],
-      ids: number[] = [];
-    this.visit(
-      x,
-      p,
-      () => (d.length < k ? distance_upper_bound : d[k - 1]),
-      (v, i) => {
-        if (v >= distance_upper_bound) return;
-        let j = d.length;
-        while (j > 0 && (d[j - 1] > v || (d[j - 1] === v && ids[j - 1] > i)))
-          j--;
-        if (j >= k) return;
-        d.splice(j, 0, v);
-        ids.splice(j, 0, i);
-        if (d.length > k) {
-          d.pop();
-          ids.pop();
-        }
-      },
-    );
-    while (d.length < k) {
-      d.push(Infinity);
-      ids.push(this.n);
+    const heap: Neighbor[] = [];
+    this.visit(x, p, distance_upper_bound, (d, i) => {
+      if (d < distance_upper_bound) {
+        retainNearest(heap, k, d, i);
+      }
+      return heap.length < k ? distance_upper_bound : heap[0].distance;
+    });
+    if (k === 1) {
+      return heap.length
+        ? [heap[0].distance, heap[0].index]
+        : [Infinity, this.n];
     }
-    return k === 1 ? [d[0], ids[0]] : [d, ids];
+    heap.sort(compareNeighbors);
+    const distances = heap.map((item) => item.distance);
+    const indices = heap.map((item) => item.index);
+    while (distances.length < k) {
+      distances.push(Infinity);
+      indices.push(this.n);
+    }
+    return [distances, indices];
   }
   query_ball_point(x: Vector, r: number, { p = 2 } = {}) {
     check(r >= 0, "Radius must be nonnegative");
     const ids: number[] = [];
-    this.visit(
-      x,
-      p,
-      () => r,
-      (_, i) => ids.push(i),
-    );
+    this.visit(x, p, r, (_, i) => {
+      ids.push(i);
+      return r;
+    });
     return ids.sort((a, b) => a - b);
   }
   query_pairs(r: number, options?: { p?: number }) {

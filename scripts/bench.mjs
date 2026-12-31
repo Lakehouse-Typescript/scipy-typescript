@@ -34,3 +34,15 @@ time("CSR solve 5000", () =>
   sparse.linalg.spsolve(op, samples.subarray(0, 5000)),
 );
 time("KDTree 1024 queries", () => data.forEach((x) => tree.query(x, 5)));
+const points = Array.from({ length: 16384 }, (_, i) => [
+  Math.sin(i),
+  Math.cos(i * 1.2),
+  i / 16384,
+]);
+const largeTree = new spatial.KDTree(points);
+const repeated = new spatial.KDTree(points.map(() => [1, 1]));
+time("KDTree 8192 of 16384", () => largeTree.query([0, 0, 0.5], 8192));
+time("KDTree 8192 of 16384 tied", () => repeated.query([1, 1], 8192));
+time("KDTree radius search p=1", () =>
+  largeTree.query_ball_point([0, 0, 0.5], 1, { p: 1 }),
+);

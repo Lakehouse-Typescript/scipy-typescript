@@ -15,6 +15,12 @@ import {
   type Vector,
 } from "./core.js";
 import { asMatrix, matrixRows, type MatrixInput } from "./arrays.js";
+import { chebyshevNorm, minkowskiMetric } from "./spatial/minkowski.js";
+import {
+  compareNeighbors,
+  retainNearest,
+  type Neighbor,
+} from "./spatial/neighbors.js";
 
 export type Metric =
   | "euclidean"
@@ -62,19 +68,9 @@ function metricFn(
     case "cityblock":
       return (a, b) => sum(a.map((v, i) => Math.abs(v - b[i])));
     case "chebyshev":
-      return (a, b) => maxabs(a.map((v, i) => v - b[i]));
+      return chebyshevNorm;
     case "minkowski":
-      check(p > 0, "Minkowski order must be positive");
-      if (p === 2) return euclideanNorm;
-      if (p === Infinity) return metricFn("chebyshev");
-      return (a, b) => {
-        const d = a.map((v, i) => Math.abs(v - b[i])),
-          scale = maxabs(d);
-        if (scale === Infinity) return Infinity;
-        return scale
-          ? scale * sum(d.map((t) => (t / scale) ** p)) ** (1 / p)
-          : 0;
-      };
+      return minkowskiMetric(p);
     case "cosine":
     case "correlation":
       for (const rows of inputs)
@@ -215,57 +211,6 @@ export function cdist(
     fn = metricFn(metric, p, a, b);
   same(a[0].length, b[0].length);
   return a.map((row) => b.map((col) => fn(row, col)));
-}
-interface Neighbor {
-  distance: number;
-  index: number;
-}
-
-// Stable order for equal distances, including infinities and undefined angles.
-function compareNeighbors(a: Neighbor, b: Neighbor) {
-  return (
-    +Number.isNaN(a.distance) - +Number.isNaN(b.distance) ||
-    a.distance - b.distance ||
-    a.index - b.index
-  );
-}
-
-// A max-heap keeps the worst retained result at the root.
-function retainNearest(
-  heap: Neighbor[],
-  k: number,
-  distance: number,
-  index: number,
-) {
-  if (heap.length < k) {
-    const item = { distance, index };
-    let i = heap.length;
-    while (i > 0) {
-      const parent = Math.floor((i - 1) / 2);
-      if (compareNeighbors(heap[parent], item) >= 0) break;
-      heap[i] = heap[parent];
-      i = parent;
-    }
-    heap[i] = item;
-  } else if (
-    distance < heap[0].distance ||
-    (Number.isNaN(heap[0].distance) && !Number.isNaN(distance))
-  ) {
-    // Subsequent equal distances always have a larger source index.
-    const item = heap[0];
-    item.distance = distance;
-    item.index = index;
-    let i = 0;
-    while (2 * i + 1 < k) {
-      let next = 2 * i + 1;
-      if (next + 1 < k && compareNeighbors(heap[next + 1], heap[next]) > 0)
-        next++;
-      if (compareNeighbors(item, heap[next]) >= 0) break;
-      heap[i] = heap[next];
-      i = next;
-    }
-    heap[i] = item;
-  }
 }
 
 /** Exact nearest rows, holding at most k candidates per query. */
