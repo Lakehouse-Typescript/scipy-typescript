@@ -150,11 +150,87 @@ export function uniform_filter(
     options,
   );
 }
-function rankFilter(
+type Extremum = (a: number, b: number) => number;
+
+function extremaAxis(
+  a: number[][],
+  axis: 0 | 1,
+  size: number,
+  pick: Extremum,
+  { mode = "reflect", cval = 0 }: FilterOptions,
+) {
+  const n = axis === 0 ? a.length : a[0].length;
+  const lines = axis === 0 ? a[0].length : a.length;
+  const index = boundary(n, mode);
+  finite(cval);
+  if (size === 1) {
+    return;
+  }
+  // With n samples on either side every window already sees the whole
+  // line and any constant padding. Extra repetitions cannot change extrema.
+  const width = Math.min(size, 2 * n + 1);
+  const left = Math.floor(width / 2);
+  const prefix = new Float64Array(n + width - 1);
+  const suffix = new Float64Array(prefix.length);
+  for (let line = 0; line < lines; line++) {
+    // Split the padded line into blocks of one window width. Each window
+    // combines a suffix of its first block with a prefix of its last block.
+    for (let i = 0; i < prefix.length; i++) {
+      const j = index(i - left);
+      let value = cval;
+      if (j >= 0) {
+        value = axis === 0 ? a[j][line] : a[line][j];
+      }
+      suffix[i] = value;
+      prefix[i] = i % width === 0 ? value : pick(prefix[i - 1], value);
+    }
+    for (let i = suffix.length - 2; i >= 0; i--) {
+      if ((i + 1) % width !== 0) {
+        suffix[i] = pick(suffix[i], suffix[i + 1]);
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      const value = pick(suffix[i], prefix[i + width - 1]);
+      if (axis === 0) {
+        a[i][line] = value;
+      } else {
+        a[line][i] = value;
+      }
+    }
+  }
+}
+function extremaFilter(
   x: Matrix,
   size: Pair,
-  which: "min" | "max" | "median",
+  pick: Extremum,
   options: FilterOptions,
+) {
+  const [h, w] = pair(size);
+  const a = matrix(x);
+  count(h, "height");
+  count(w, "width");
+  extremaAxis(a, 0, h, pick, options);
+  extremaAxis(a, 1, w, pick, options);
+  return a;
+}
+export function minimum_filter(
+  x: Matrix,
+  size: Pair = 3,
+  options: FilterOptions = {},
+) {
+  return extremaFilter(x, size, Math.min, options);
+}
+export function maximum_filter(
+  x: Matrix,
+  size: Pair = 3,
+  options: FilterOptions = {},
+) {
+  return extremaFilter(x, size, Math.max, options);
+}
+export function median_filter(
+  x: Matrix,
+  size: Pair = 3,
+  options: FilterOptions = {},
 ) {
   const [h, w] = pair(size),
     a = matrix(x),
@@ -163,38 +239,13 @@ function rankFilter(
   count(w, "width");
   const window = range(h * w);
   return grid(a.length, a[0].length, (i, j) => {
-    let v = which === "min" ? Infinity : -Infinity;
-    for (let r = 0; r < h; r++)
+    for (let r = 0; r < h; r++) {
       for (let c = 0; c < w; c++) {
-        const t = get(i + r - (h >> 1), j + c - (w >> 1));
-        if (which === "median") window[r * w + c] = t;
-        else v = which === "min" ? Math.min(v, t) : Math.max(v, t);
+        window[r * w + c] = get(i + r - (h >> 1), j + c - (w >> 1));
       }
-    return which === "median"
-      ? window.sort((a, b) => a - b)[window.length >> 1]
-      : v;
+    }
+    return window.sort((a, b) => a - b)[window.length >> 1];
   });
-}
-export function minimum_filter(
-  x: Matrix,
-  size: Pair = 3,
-  options: FilterOptions = {},
-) {
-  return rankFilter(x, size, "min", options);
-}
-export function maximum_filter(
-  x: Matrix,
-  size: Pair = 3,
-  options: FilterOptions = {},
-) {
-  return rankFilter(x, size, "max", options);
-}
-export function median_filter(
-  x: Matrix,
-  size: Pair = 3,
-  options: FilterOptions = {},
-) {
-  return rankFilter(x, size, "median", options);
 }
 export function sobel(x: Matrix, axis = -1, options: FilterOptions = {}) {
   return axisFilter(

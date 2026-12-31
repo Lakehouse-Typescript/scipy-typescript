@@ -1,5 +1,12 @@
 import { performance } from "node:perf_hooks";
-import { fft, linalg, signal, sparse, spatial } from "scipy-typescript";
+import {
+  fft,
+  linalg,
+  ndimage,
+  signal,
+  sparse,
+  spatial,
+} from "scipy-typescript";
 
 function time(name, fn) {
   fn();
@@ -46,3 +53,13 @@ time("KDTree 8192 of 16384 tied", () => repeated.query([1, 1], 8192));
 time("KDTree radius search p=1", () =>
   largeTree.query_ball_point([0, 0, 0.5], 1, { p: 1 }),
 );
+const image = Array.from({ length: 128 }, (_, i) =>
+  Float64Array.from({ length: 128 }, (_, j) => Math.sin(i * 128 + j)),
+);
+for (const size of [3, 31]) {
+  for (const filter of [ndimage.minimum_filter, ndimage.maximum_filter]) {
+    time(`${filter.name} 128x128, ${size}x${size} window`, () =>
+      filter(image, size),
+    );
+  }
+}
