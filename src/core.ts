@@ -86,8 +86,31 @@ export function sum(x: Vector) {
 export function norm2(x: Vector) {
   return euclideanNorm(x);
 }
-// Subtract coordinates inside the scaled sum to avoid allocating a difference vector per pair.
+// Compensate like sum(), without allocating a row of squared differences.
+export function squaredDistance(x: Vector, y: Vector) {
+  let total = 0,
+    correction = 0;
+  for (let i = 0; i < x.length; i++) {
+    const delta = x[i] - y[i];
+    const term = delta * delta;
+    const next = total + term;
+    if (!Number.isFinite(next)) {
+      return next;
+    }
+    correction += total >= term ? total - next + term : term - next + total;
+    total = next;
+  }
+  return total + correction;
+}
+// Avoid rounding exact squared distances at a search radius by dividing
+// coordinates only when the sum of squares risks underflow or overflow.
 export function euclideanNorm(x: Vector, origin?: Vector) {
+  if (origin) {
+    const squared = squaredDistance(x, origin);
+    if (squared >= 2 ** -1022 * x.length && squared < Infinity) {
+      return Math.sqrt(squared);
+    }
+  }
   let scale = 0,
     ssq = 1;
   for (let i = 0; i < x.length; i++) {

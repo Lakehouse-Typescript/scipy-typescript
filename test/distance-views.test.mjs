@@ -4,6 +4,52 @@ import { asMatrix, spatial } from "scipy-typescript";
 
 const { cdist, pdist, cdist_topk } = spatial.distance;
 
+test("tiny angular differences do not outrank exact matches", () => {
+  for (const [metric, query, near, expected] of [
+    ["cosine", [1, 0], [1, 1e-8], 5e-17],
+    ["cosine", [1, 0], [1, 1e-120], 5e-241],
+    ["correlation", [1, 0, -1], [1, 1e-8, -1], 1e-16 / 6],
+    ["correlation", [1, 0, 0, -1], [1, 1e-120, -1e-120, -1], 5e-241],
+  ]) {
+    const points = [near, query, query];
+    const distance = spatial.distance[metric](query, near);
+    // The leading term is t²/2, or t²/6 for the three-element centered row.
+    assert.ok(Math.abs(distance / expected - 1) < 1e-7);
+    assert.deepEqual(cdist([query], points, metric), [[distance, 0, 0]]);
+    assert.deepEqual(pdist(points, metric), [distance, distance, 0]);
+    assert.deepEqual(cdist_topk([query], points, 1, metric), {
+      indices: [[1]],
+      distances: [[0]],
+    });
+  }
+});
+
+test("integer distances keep ties and inclusive and exclusive KDTree bounds", () => {
+  const origin = [0, 0];
+  for (const [p, point, radius] of [
+    [1, [11, 4], 15],
+    [1, [9, 6], 15],
+    [2, [120, 35], 125],
+    [2, [99, 20], 101],
+  ]) {
+    const points = [point, [radius, 0]];
+    const tree = new spatial.KDTree(points);
+    assert.deepEqual(tree.query(origin, 2, { p }), [
+      [radius, radius],
+      [0, 1],
+    ]);
+    assert.deepEqual(tree.query_ball_point(origin, radius, { p }), [0, 1]);
+    assert.deepEqual(
+      tree.query(origin, 1, { p, distance_upper_bound: radius }),
+      [Infinity, tree.n],
+    );
+    assert.deepEqual(cdist_topk([origin], points, 1, "minkowski", { p }), {
+      indices: [[0]],
+      distances: [[radius]],
+    });
+  }
+});
+
 test("distance matrices use logical rows from mixed views and keep source data intact", () => {
   const data = Float64Array.of(NaN, 0, 3, 6, NaN, 0, 4, 8, NaN);
   const before = data.slice();

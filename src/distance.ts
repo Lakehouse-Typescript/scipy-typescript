@@ -8,6 +8,7 @@ import {
   maxabs,
   norm2,
   euclideanNorm,
+  squaredDistance,
   same,
   sum,
   vector,
@@ -45,7 +46,9 @@ function normalize(row: number[], center: boolean) {
     return;
   }
   const scale = 2 ** Math.min(1023, Math.floor(Math.log2(max)));
-  const origin = center ? row[0] / scale : 0;
+  // Shifting a mixed-sign row by its first entry can erase small components.
+  const shift = center && !row.some((v) => (v < 0) !== (row[0] < 0));
+  const origin = shift ? row[0] / scale : 0;
   for (let i = 0; i < row.length; i++) row[i] = row[i] / scale - origin;
   if (center) {
     const mean = sum(row) / row.length;
@@ -53,6 +56,15 @@ function normalize(row: number[], center: boolean) {
   }
   const norm = norm2(row);
   for (let i = 0; i < row.length; i++) row[i] /= norm;
+}
+function angularDistance(a: number[], b: number[]) {
+  const similarity = dot(a, b);
+  // For nearly parallel unit vectors, 1 - dot can round to zero.
+  // Half the squared chord retains the difference without that subtraction.
+  if (similarity > 0.99) {
+    return squaredDistance(a, b) / 2;
+  }
+  return clamp(1 - similarity, 0, 2);
 }
 function metricFn(
   metric: Metric | Distance,
@@ -64,9 +76,9 @@ function metricFn(
     case "euclidean":
       return euclideanNorm;
     case "sqeuclidean":
-      return (a, b) => sum(a.map((v, i) => (v - b[i]) ** 2));
+      return squaredDistance;
     case "cityblock":
-      return (a, b) => sum(a.map((v, i) => Math.abs(v - b[i])));
+      return minkowskiMetric(1);
     case "chebyshev":
       return chebyshevNorm;
     case "minkowski":
@@ -75,7 +87,7 @@ function metricFn(
     case "correlation":
       for (const rows of inputs)
         for (const row of rows) normalize(row, metric === "correlation");
-      return (a, b) => clamp(1 - dot(a, b), 0, 2);
+      return angularDistance;
     case "canberra":
       return (a, b) =>
         sum(

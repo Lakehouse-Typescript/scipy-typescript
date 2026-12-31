@@ -28,6 +28,10 @@ export function minkowskiMetric(p: number) {
     if (scale === 0 || scale === Infinity) {
       return scale;
     }
+    // Scaling can round an exact Manhattan distance across a radius bound.
+    if (p === 1) {
+      return sum(terms);
+    }
     for (let i = 0; i < a.length; i++) {
       terms[i] = (terms[i] / scale) ** p;
     }
