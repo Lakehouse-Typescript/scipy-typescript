@@ -2,6 +2,7 @@ import {
   check,
   count,
   grid,
+  lowerBound,
   matrix,
   range,
   same,
@@ -19,6 +20,93 @@ export type LinkageMethod =
   | "ward"
   | "centroid"
   | "median";
+
+// Leaves m..2m-1 are implicit in the condensed array. Internal nodes store
+// the index of the closest pair, breaking ties in the original row order.
+function distanceTree(distances: number[]) {
+  const m = distances.length;
+  const winners = new Uint32Array(m);
+  function winner(node: number) {
+    return node < m ? winners[node] : node - m;
+  }
+  function choose(node: number) {
+    const i = winner(2 * node);
+    const j = winner(2 * node + 1);
+    if (distances[i] === distances[j]) {
+      return Math.min(i, j);
+    }
+    return distances[i] < distances[j] ? i : j;
+  }
+  for (let node = m - 1; node > 0; node--) {
+    winners[node] = choose(node);
+  }
+  return {
+    closest: () => winner(1),
+    set(index: number, value: number) {
+      if (Object.is(distances[index], value)) {
+        return;
+      }
+      distances[index] = value;
+      let node = Math.floor((m + index) / 2);
+      while (node > 0) {
+        const next = choose(node);
+        // An unchanged winner can still have a new distance.
+        if (next === winners[node] && next !== index) {
+          break;
+        }
+        winners[node] = next;
+        node = Math.floor(node / 2);
+      }
+    },
+  };
+}
+
+function mergedDistance(
+  method: LinkageMethod,
+  x: number,
+  y: number,
+  best: number,
+  u: number,
+  v: number,
+  w: number,
+) {
+  const total = u + v;
+  switch (method) {
+    case "single":
+      return Math.min(x, y);
+    case "complete":
+      return Math.max(x, y);
+    case "weighted":
+      return Number.isFinite(x + y) ? (x + y) / 2 : x / 2 + y / 2;
+    case "average": {
+      const sum = u * x + v * y;
+      return Number.isFinite(sum) ? sum / total : x + (y - x) * (v / total);
+    }
+  }
+  function squared(a: number, b: number, d: number) {
+    if (method === "ward") {
+      return ((w + u) * a * a + (w + v) * b * b - w * d * d) / (total + w);
+    }
+    if (method === "centroid") {
+      return (
+        (u * a * a + v * b * b) / total - (u * v * d * d) / (total * total)
+      );
+    }
+    return (a * a + b * b) / 2 - (d * d) / 4;
+  }
+  const d2 = squared(x, y, best);
+  if (d2 >= 2 ** -1022 && Number.isFinite(d2)) {
+    return Math.sqrt(d2);
+  }
+  // Squaring can overflow or lose precision even when the height fits.
+  // The merged pair is the closest, so best <= both x and y.
+  const scale = Math.max(x, y);
+  if (scale === 0 || !Number.isFinite(scale)) {
+    return scale;
+  }
+  return scale * Math.sqrt(squared(x / scale, y / scale, best / scale));
+}
+
 /** Lance–Williams updates reuse one of the two merged rows at each step. */
 export function linkage(
   y: Matrix | Vector,
@@ -38,82 +126,79 @@ export function linkage(
     "Invalid linkage method",
   );
   const obs = typeof y[0] !== "number";
-  if (obs && ["ward", "centroid", "median"].includes(method))
+  if (obs && ["ward", "centroid", "median"].includes(method)) {
     check(metric === "euclidean", "Method requires Euclidean distances");
+  }
   const distances = obs ? pdist(y as Matrix, metric) : vector(y as Vector);
   check(
     distances.length > 0 &&
       distances.every((v) => v >= 0 && Number.isFinite(v)),
     "Expected finite nonnegative distances for at least two observations",
   );
-  const d = squareform(distances),
-    n = d.length,
-    ids = range(n),
+  const n = (1 + Math.sqrt(1 + 8 * distances.length)) / 2;
+  check(Number.isInteger(n), "Invalid condensed length");
+  const pairs = distanceTree(distances);
+  const ids = range(n),
     sizes = zeros(n).fill(1),
     out: number[][] = [];
+  const starts = ids.map((i) => (i * (2 * n - i - 1)) / 2);
+  function index(i: number, j: number) {
+    return i < j ? starts[i] + j - i - 1 : starts[j] + i - j - 1;
+  }
   const active = new Set(ids);
+  const overflow = new Map<number, number>();
   while (active.size > 1) {
-    let a = -1,
-      b = -1,
-      best = Infinity;
-    for (const i of active)
-      for (const j of active)
-        if (j > i && d[i][j] < best) {
-          a = i;
-          b = j;
-          best = d[i][j];
-        }
-    check(a >= 0, "Invalid cluster distance");
+    const k = pairs.closest();
+    const best = distances[k];
+    check(Number.isFinite(best), "Invalid cluster distance");
+    const a = lowerBound(starts, k + 1) - 1;
+    const b = a + 1 + (k - starts[a]);
     const u = sizes[a],
       v = sizes[b],
       total = u + v;
     out.push([Math.min(ids[a], ids[b]), Math.max(ids[a], ids[b]), best, total]);
     active.delete(b);
-    for (const i of active)
-      if (i !== a) {
-        const x = d[i][a],
-          y = d[i][b],
-          w = sizes[i];
-        let next: number;
-        switch (method) {
-          case "single":
-            next = Math.min(x, y);
-            break;
-          case "complete":
-            next = Math.max(x, y);
-            break;
-          case "weighted":
-            next = (x + y) / 2;
-            break;
-          case "average":
-            next = (u * x + v * y) / total;
-            break;
-          case "ward":
-            next = Math.sqrt(
-              Math.max(
-                0,
-                ((w + u) * x * x + (w + v) * y * y - w * best * best) /
-                  (total + w),
-              ),
-            );
-            break;
-          case "centroid":
-            next = Math.sqrt(
-              Math.max(
-                0,
-                (u * x * x + v * y * y) / total -
-                  (u * v * best * best) / (total * total),
-              ),
-            );
-            break;
-          case "median":
-            next = Math.sqrt(
-              Math.max(0, (x * x + y * y) / 2 - (best * best) / 4),
-            );
-            break;
-        }
-        d[i][a] = d[a][i] = next;
+    pairs.set(k, Infinity);
+    for (const i of active) {
+      if (i === a) {
+        continue;
       }
+      const ia = index(i, a);
+      const ib = index(i, b);
+      let next = mergedDistance(
+        method,
+        distances[ia],
+        distances[ib],
+        best,
+        u,
+        v,
+        sizes[i],
+      );
+      if (method === "ward" && next === Infinity) {
+        // A later merge can reduce an oversized Ward distance. Keep only
+        // those pairs in scaled units so tiny distances retain precision.
+        // Ward distances grow by at most sqrt(n) over the largest input.
+        const factor = 2 ** Math.ceil(Math.log2(n) / 2);
+        const scaled = mergedDistance(
+          method,
+          overflow.get(ia) ?? distances[ia] / factor,
+          overflow.get(ib) ?? distances[ib] / factor,
+          best / factor,
+          u,
+          v,
+          sizes[i],
+        );
+        overflow.delete(ib);
+        next = scaled * factor;
+        if (next === Infinity) {
+          overflow.set(ia, scaled);
+        } else {
+          overflow.delete(ia);
+        }
+      }
+      pairs.set(ib, Infinity);
+      pairs.set(ia, next);
+    }
     sizes[a] = total;
     ids[a] = n + out.length - 1;
   }

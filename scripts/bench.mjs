@@ -1,5 +1,6 @@
 import { performance } from "node:perf_hooks";
 import {
+  cluster,
   fft,
   linalg,
   ndimage,
@@ -41,6 +42,8 @@ time("CSR solve 5000", () =>
   sparse.linalg.spsolve(op, samples.subarray(0, 5000)),
 );
 time("KDTree 1024 queries", () => data.forEach((x) => tree.query(x, 5)));
+time("Single linkage 1024 points", () => cluster.hierarchy.single(data));
+time("Ward linkage 1024 points", () => cluster.hierarchy.ward(data));
 const points = Array.from({ length: 16384 }, (_, i) => [
   Math.sin(i),
   Math.cos(i * 1.2),
