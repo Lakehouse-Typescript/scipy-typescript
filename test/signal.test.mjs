@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fft as f, signal as s } from "scipy-typescript";
+import { errors, fft as f, signal as s } from "scipy-typescript";
 import { close, range } from "./helpers.mjs";
 test("radix-2 and Bluestein agree with the defining discrete Fourier sum", () => {
   for (const n of [1, 2, 3, 4, 5, 8, 15, 31, 47]) {
@@ -187,6 +187,70 @@ test("filter state can cross chunk boundaries and zero-phase filtering preserves
   assert.throws(() => s.lfilter([1], [0], [1]));
   assert.throws(() => s.butter(2, 1));
   assert.throws(() => s.firwin(4, 0.3, { pass_zero: false }));
+});
+test("filter initial states hold a unit step with unequal coefficient lengths", () => {
+  for (const [b, a, gain] of [
+    [[1, 2, 1], [2, -1], 4],
+    [[2], [4, -2, 1], 2 / 3],
+    [[-2, 2], [-4, 1], 0],
+    [[1, -3, 5], [2], 1.5],
+  ]) {
+    const zi = s.lfilter_zi(Float64Array.from(b), Float64Array.from(a));
+    const [y, zf] = s.lfilter(b, a, [1, 1, 1], zi);
+    close(y, [gain, gain, gain]);
+    close(zf, zi);
+  }
+  const tiny = 2 ** -53;
+  close(s.lfilter_zi([tiny], [1, tiny, -1]), [1 - tiny, 1]);
+  close(s.lfilter_zi([1e16, 1e16, 1], [1, 1, 0]), [0.5, 1]);
+  close(s.lfilter_zi([1], [1, 1e16, 1e16]), [-1, -0.5]);
+  close(s.lfilter_zi([1e308, 1e308], [1, 1]), [0]);
+  close(s.lfilter_zi([1e308, 1e308, 1e308], [1, 1]), [5e307, 1e308]);
+  assert.throws(() => s.lfilter_zi([1], [1, -2, 1]), errors.LinAlgError);
+  assert.throws(() => s.lfilter_zi([1], [0, 1]), /nonzero/);
+});
+test("a long moving average starts with the exact remaining weight at each tap", () => {
+  const n = 16384;
+  const b = new Float64Array(n).fill(1 / n);
+  const zi = s.lfilter_zi(b, [1]);
+  assert.equal(zi.length, n - 1);
+  for (let i = 0; i < zi.length; i++) {
+    assert.equal(zi[i], (n - 1 - i) / n);
+  }
+  const [y, zf] = s.lfilter(b, [1], [1, 1], zi);
+  assert.deepEqual(y, [1, 1]);
+  assert.deepEqual(zf, zi);
+});
+test("frequency response is invariant to common coefficient scaling", () => {
+  const worN = [0, Math.PI / 2, Math.PI];
+  const expected = [
+    { re: 1, im: 0 },
+    { re: 0.1, im: -0.3 },
+    { re: 0, im: 0 },
+  ];
+  for (const k of [1, 1e200, 1e-200, Number.MAX_VALUE, 4 * Number.MIN_VALUE]) {
+    const b = Float64Array.of(k / 4, k / 4);
+    const a = Float64Array.of(k, -k / 2);
+    close(s.freqz(b, a, { worN }), [worN, expected]);
+    assert.deepEqual(b, Float64Array.of(k / 4, k / 4));
+    assert.deepEqual(a, Float64Array.of(k, -k / 2));
+  }
+  // A small but nonzero denominator can also occur without a shared scale.
+  close(s.freqz([1], [0, 1e-200], { worN: [Math.PI / 2] })[1][0].im, 1e200);
+  close(s.freqz([1e200, 1e-200, -1e200], [1e-200], { worN: 1 })[1][0].re, 1);
+  const pole = s.freqz([1], [1, -1], { worN: [0] })[1][0];
+  assert.ok(Number.isNaN(pole.re) && Number.isNaN(pole.im));
+});
+test("freqz evaluates a unit delay across a full cycle at large sample rates", () => {
+  const fs = Number.MAX_VALUE;
+  const [w, h] = s.freqz([0, 1], [1], { fs, whole: true, worN: 4 });
+  close(w, [0, fs / 4, fs / 2, 0.75 * fs]);
+  close(h, [
+    { re: 1, im: 0 },
+    { re: 0, im: -1 },
+    { re: -1, im: 0 },
+    { re: 0, im: 1 },
+  ]);
 });
 test("integrated one-sided power equals time-domain mean square including Nyquist", () => {
   for (const n of [63, 64]) {

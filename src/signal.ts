@@ -2,6 +2,8 @@ import {
   check,
   count,
   dot,
+  finite,
+  maxabs,
   positive,
   range,
   same,
@@ -11,7 +13,7 @@ import {
   type Vector,
 } from "./core.js";
 import { rfft, irfft, rfftfreq, type Complex } from "./fft.js";
-import { pinv, solve } from "./linalg.js";
+import { LinAlgError, pinv } from "./linalg.js";
 import { get_window, type WindowName } from "./signal/windows.js";
 export * as windows from "./signal/windows.js";
 export { get_window, type WindowName };
@@ -173,11 +175,20 @@ export function savgol_filter(
 function normalize(b: Vector, a: Vector) {
   const num = vector(b),
     den = vector(a),
-    n = Math.max(num.length, den.length);
-  check(den[0] !== 0, "Leading denominator coefficient must be nonzero");
-  const coefficients = (v: number[]) =>
-    range(n).map((i) => (v[i] ?? 0) / den[0]);
-  return { b: coefficients(num), a: coefficients(den), n: n - 1 };
+    n = Math.max(num.length, den.length),
+    scale = den[0];
+  check(scale !== 0, "Leading denominator coefficient must be nonzero");
+  for (const v of [num, den]) {
+    if (scale !== 1) {
+      for (let i = 0; i < v.length; i++) {
+        v[i] /= scale;
+      }
+    }
+    while (v.length < n) {
+      v.push(0);
+    }
+  }
+  return { b: num, a: den, n: n - 1 };
 }
 export function lfilter(b: Vector, a: Vector, x: Vector): number[];
 export function lfilter(
@@ -203,18 +214,56 @@ export function lfilter(
   });
   return zi ? [y, z] : y;
 }
+// Keep polynomial sums and the two terms in a complex product in range.
+// Only rescale near the limits so small coefficients survive cancellation.
+function scaledForResponse(b: number[], a: number[]) {
+  const peak = Math.max(maxabs(b), maxabs(a)),
+    terms = 2 * Math.max(b.length, a.length);
+  let factor: number;
+  if (peak > Number.MAX_VALUE / terms) {
+    factor = 2 ** -Math.ceil(Math.log2(terms));
+  } else if (peak > 0 && peak < 2 ** -1022) {
+    factor = 2 ** 1022;
+  } else {
+    return [b, a];
+  }
+  return [b.map((v) => v * factor), a.map((v) => v * factor)];
+}
 export function lfilter_zi(b: Vector, a: Vector) {
   const c = normalize(b, a);
-  if (c.n === 0) return [];
-  const m = range(c.n).map((i) =>
-    range(c.n).map(
-      (j) => +(i === j) - +(j === i + 1) + (j === 0 ? c.a[i + 1] : 0),
-    ),
-  );
-  return solve(
-    m,
-    range(c.n).map((i) => c.b[i + 1] - c.a[i + 1] * c.b[0]),
-  );
+  if (c.n === 0) {
+    return [];
+  }
+  const [num, den] = scaledForResponse(c.b, c.a),
+    denominator = sum(den);
+  if (denominator === 0) {
+    throw new LinAlgError("Singular matrix");
+  }
+  // For a unit step, y = sum(b) / sum(a) = b[0] + zi[0].
+  const b0 = c.b[0],
+    zi = zeros(c.n);
+  let feedback = sum(num) / denominator;
+  zi[0] = feedback - b0;
+  // If subtracting b[0] loses precision, solve directly for zi[0] by
+  // removing the feedthrough term b[0] * a from the numerator copy.
+  if (!Number.isFinite(feedback) || Math.abs(zi[0]) < Math.abs(feedback)) {
+    num[0] = 0;
+    for (let i = 1; i <= c.n; i++) {
+      num[i] = finite(num[i] - den[i] * b0, "b");
+    }
+    feedback = sum(num) / denominator;
+    zi[0] = feedback;
+  }
+  // Work backwards from the last delay. den[0] undoes any common scaling.
+  let state = 0;
+  for (let i = c.n - 1; i > 0; i--) {
+    state += num[i + 1];
+    if (den[i + 1] !== 0) {
+      state -= den[i + 1] * feedback;
+    }
+    zi[i] = state / den[0];
+  }
+  return zi;
 }
 export function filtfilt(
   b: Vector,
@@ -308,6 +357,20 @@ export function firwin(
     : 1;
   return h.map((v) => v / gain);
 }
+// Evaluate the transfer polynomial at exp(-i * theta) with Horner's rule.
+function response(v: number[], cos: number, sin: number): Complex {
+  if (cos === 1 && sin === 0) {
+    return { re: sum(v), im: 0 };
+  }
+  let re = v[v.length - 1],
+    im = 0;
+  for (let i = v.length - 2; i >= 0; i--) {
+    const next = re * cos - im * sin + v[i];
+    im = re * sin + im * cos;
+    re = next;
+  }
+  return { re, im };
+}
 export function freqz(
   b: Vector,
   a: Vector = [1],
@@ -317,25 +380,29 @@ export function freqz(
     whole = false,
   }: { worN?: number | Vector; fs?: number; whole?: boolean } = {},
 ): [w: number[], h: Complex[]] {
-  const num = vector(b),
-    den = vector(a);
+  const [num, den] = scaledForResponse(vector(b), vector(a));
   positive(fs, "fs");
   const w =
     typeof worN === "number"
       ? range(count(worN, "worN")).map(
-          (i) => (i * fs) / (worN * (whole ? 1 : 2)),
+          (i) => (i / (worN * (whole ? 1 : 2))) * fs,
         )
       : vector(worN);
   const h = w.map((f) => {
-    const theta = (2 * Math.PI * f) / fs;
-    const evalPoly = (v: number[]) => [
-      sum(v.map((x, j) => x * Math.cos(j * theta))),
-      -sum(v.map((x, j) => x * Math.sin(j * theta))),
-    ];
-    const [p, q] = evalPoly(num),
-      [r, s] = evalPoly(den),
+    const theta = -2 * Math.PI * (f / fs),
+      cos = Math.cos(theta),
+      sin = Math.sin(theta),
+      p = response(num, cos, sin),
+      q = response(den, cos, sin);
+    // Scale before squaring, even when cancellation makes q very small.
+    const scale = Math.max(Math.abs(q.re), Math.abs(q.im)),
+      r = q.re / scale,
+      s = q.im / scale,
       d = r * r + s * s;
-    return { re: (p * r + q * s) / d, im: (q * r - p * s) / d };
+    return {
+      re: (p.re * r + p.im * s) / d / scale,
+      im: (p.im * r - p.re * s) / d / scale,
+    };
   });
   return [w, h];
 }

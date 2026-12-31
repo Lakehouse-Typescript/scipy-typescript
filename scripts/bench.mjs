@@ -23,9 +23,12 @@ const dense = Array.from({ length: 64 }, (_, i) =>
 );
 const tree = new spatial.KDTree(data);
 const op = sparse.diags([[-1], [3], [-1]], [-1, 0, 1], [5000, 5000]);
+const taps = signal.firwin(1025, 0.25);
 time("rfft 16384", () => fft.rfft(samples));
 time("rfft 10007", () => fft.rfft(samples.subarray(0, 10007)));
 time("Welch 16384", () => signal.welch(samples));
+time("lfilter_zi 1025 taps", () => signal.lfilter_zi(taps, [1]));
+time("freqz 1025 taps x 512 frequencies", () => signal.freqz(taps));
 time("SVD 64 x 24", () => linalg.svdvals(dense));
 time("CSR solve 5000", () =>
   sparse.linalg.spsolve(op, samples.subarray(0, 5000)),

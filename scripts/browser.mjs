@@ -10,12 +10,15 @@ import assert from "node:assert/strict";
 const html = `<!doctype html><meta charset=utf-8><body>
 <script type="importmap">{"imports":{"scipy-typescript":"/dist/index.js"}}</script>
 <script type="module">
-import {integrate,fft,sparse,io,stats,constants} from 'scipy-typescript'
+import {integrate,fft,signal as filters,sparse,io,stats,constants} from 'scipy-typescript'
 import '/examples/fit.mjs'
 import '/examples/spectrum.mjs'
 const signal=Float64Array.from({length:257},(_,i)=>Math.sin(i))
 const back=fft.irfft(fft.rfft(signal),signal.length)
 if(!back.every((v,i)=>Math.abs(v-signal[i])<1e-11))throw Error("FFT")
+const taps=[2.5e-201,2.5e-201], feedback=[1e-200,-5e-201]
+if(filters.freqz(taps,feedback,{worN:1})[1][0].re!==1)throw Error("Filter response")
+if(filters.lfilter_zi(taps,feedback)[0]!==0.75)throw Error("Filter state")
 const a=io.mmread(io.mmwrite(sparse.diags([[1],[4],[1]],[-1,0,1],[4,4])))
 const [x,info]=sparse.linalg.cg(a,[1,2,3,4])
 if(info||a.matvec(x).some((v,i)=>Math.abs(v-i-1)>1e-10))throw Error("Sparse solve")
@@ -30,7 +33,11 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, { "Content-Type": "text/html" }).end(html);
     return;
   }
-  if (/^\/(dist\/[a-z0-9-]+\.js|examples\/(fit|spectrum)\.mjs)$/.test(path)) {
+  if (
+    /^\/(dist\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.js|examples\/(fit|spectrum)\.mjs)$/.test(
+      path,
+    )
+  ) {
     try {
       const file = await readFile(new URL(".." + path, import.meta.url));
       res.writeHead(200, { "Content-Type": "text/javascript" }).end(file);
@@ -59,7 +66,7 @@ try {
   );
   assert.match(stdout, /<body data-status="passed">/);
   console.log(
-    "Browser examples, FFT, sparse solve, ODE, statistics and constants passed",
+    "Browser examples, FFT, filters, sparse solve, ODE, statistics and constants passed",
   );
 } finally {
   server.close();
