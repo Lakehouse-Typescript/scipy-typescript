@@ -41,7 +41,7 @@ The default pseudoinverse cutoff scales with the largest singular value, machine
 
 | Task | Calling convention |
 | --- | --- |
-| Assignment | `linear_sum_assignment(costs, { maximize })` accepts rectangular row arrays, strided numeric buffers and two-dimensional NumPy views. The default minimizes total cost. Use positive infinity for unavailable pairs, or negative infinity with `maximize: true`. The result pairs indices in ascending row order. |
+| Assignment | `linear_sum_assignment(costs, { maximize })` accepts rectangular row arrays, strided numeric buffers and two-dimensional NumPy views. The default minimizes total cost. Use positive infinity for pairs to exclude, or negative infinity with `maximize: true`. The result pairs indices in ascending row order. |
 | Scalar roots | `brentq(f, a, b)`, `bisect(f, a, b)` and `newton(f, x0, { fprime })` return numbers and raise on failed convergence. Newton uses a secant step when given just initial guesses. `root_scalar` returns `root`, `converged`, `iterations`, `function_calls`, `flag` and `method`. |
 | Scalar minimum | `minimize_scalar(f, { bounds: [lo, hi] })` combines parabolic and golden-section steps. A starting `bracket` enables expansion. |
 | Multivariate minimum | `minimize(f, x0, { method, jac, tol, maxiter })` supports BFGS with an analytic or numerical gradient and derivative-free Nelder–Mead. Inspect `x`, `fun`, `success`, `message`, `nit` and `nfev`. `rosen` and `rosen_der` provide a benchmark objective and gradient. |
