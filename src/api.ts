@@ -22,3 +22,10 @@ export {
   type MatrixInput,
   type MatrixBuffer,
 } from "./arrays.js";
+export type { NanPolicy, Alternative, MannWhitneyOptions } from "./stats.js";
+export type { MinimizeOptions, LeastSquaresOptions, CurveFitOptions } from "./optimize.js";
+export type { QuadOptions } from "./integrate.js";
+export type { DerivativeOptions } from "./differentiate.js";
+export type { FFTOptions } from "./fft.js";
+export type { WelchOptions, SpectrumOptions } from "./signal.js";
+export type { FilterOptions, MorphologyOptions } from "./ndimage.js";

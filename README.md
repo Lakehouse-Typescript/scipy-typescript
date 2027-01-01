@@ -2,7 +2,7 @@
 
 Fit curves to measurements, solve linear systems and integrate differential equations in Node.js or a browser. The library ships as ES modules with double-precision arithmetic and zero runtime dependencies.
 
-Node.js 20+ · [Quick start](#quick-start) · [Next step](#check-a-solution-by-substitution) · [Features](https://github.com/Lakehouse-Typescript/scipy-typescript/blob/main/FEATURES.md) · [Numerical methods and examples](GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE) · [Notices](NOTICE)
+Node.js 20+ · [Quick start](#quick-start) · [Install from source](#install-from-source) · [Next step](#check-a-solution-by-substitution) · [Features](https://github.com/Lakehouse-Typescript/scipy-typescript/blob/main/FEATURES.md) · [Numerical methods and examples](GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE) · [Notices](NOTICE)
 
 ## Quick start
 
@@ -35,6 +35,20 @@ The solution is `[2, 3]`. The remaining lines give the area under half a sine wa
 ## Check a solution by substitution
 
 The [unit price example](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs/blob/main/docs/guides/independent-packages.md#calculate-unit-prices) solves two equations and gets `3` and `5`. Substitute the prices into both bundles to recover the original totals, `11` and `13`.
+
+## Install from source
+
+From the repository root, build the package and try it in a temporary project.
+
+```sh
+npm install
+app=$(mktemp -d)
+npm pack --silent --pack-destination "$app"
+npm --prefix "$app" install "$app"/*.tgz
+(cd "$app" && node --input-type=module -e "import { linalg } from 'scipy-typescript'; console.log(linalg.solve([[2, 1], [1, 2]], [11, 13]))")
+```
+
+The solution is `[3, 5]`.
 
 ## Guides
 
