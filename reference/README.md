@@ -1,5 +1,7 @@
 # Numerical verification
 
+[Project overview](../README.md) · [Quick start](../README.md#quick-start) · [Features](../FEATURES.md) · [Guide](../GUIDE.md)
+
 The recorded fixtures use SciPy 1.18.1 and NumPy 2.5.5. From the source checkout, run `npm ci` followed by `npm run test:parity` to compare TypeScript results with two deterministic datasets. The fixtures run with Node.js alone.
 
 ## Live comparison

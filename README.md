@@ -2,7 +2,7 @@
 
 Fit curves to measurements, solve linear systems and integrate differential equations in Node.js or a browser. The library ships as ES modules with double-precision arithmetic and zero runtime dependencies.
 
-Node.js 20+ · [Quick start](#quick-start) · [Install from source](#install-from-source) · [Next step](#check-a-solution-by-substitution) · [Features](https://github.com/Lakehouse-Typescript/scipy-typescript/blob/main/FEATURES.md) · [Numerical methods and examples](GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE) · [Notices](NOTICE)
+Node.js 20+ · [Quick start](#quick-start) · [Install from source](#install-from-source) · [Check a solution by substitution](#check-a-solution-by-substitution) · [Features](https://github.com/Lakehouse-Typescript/scipy-typescript/blob/main/FEATURES.md) · [Numerical methods and examples](GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE) · [Notices](NOTICE)
 
 ## Quick start
 

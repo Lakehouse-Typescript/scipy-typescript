@@ -1,6 +1,8 @@
 # Numerical methods and examples for SciPy TypeScript
 
-[Project and setup](README.md)
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [Features](FEATURES.md)
+
+[Solve a system from a tensor](#solve-a-system-from-a-tensor) · [Fit measurements against a running counter](#fit-measurements-against-a-running-counter) · [Estimate a half-life](#estimate-a-half-life) · [Locate a threshold crossing](#locate-a-threshold-crossing) · [Recover a trajectory from sampled velocity](#recover-a-trajectory-from-sampled-velocity) · [Choose a module](#choose-a-module) · [Local checks](#local-checks)
 
 Use `import scipy from "scipy-typescript"` for the complete namespace, or import a specific routine with `import { brentq } from "scipy-typescript/optimize"`. Browser projects can resolve the package through a bundler or serve `dist` as ES modules and import its `index.js`.
 

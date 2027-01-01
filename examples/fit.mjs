@@ -1,3 +1,5 @@
+// Run `npm run demo` from the repository root.
+
 import { optimize, integrate } from "scipy-typescript";
 
 const time = [0, 0.5, 1, 1.5, 2, 3, 4];

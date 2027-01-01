@@ -1,3 +1,5 @@
+// Run `npm run demo` from the repository root.
+
 import { signal } from "scipy-typescript";
 
 const fs = 512;

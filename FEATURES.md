@@ -1,6 +1,10 @@
 # API guide
 
-[Quick start](README.md) · [Examples](examples) · [Reference checks](reference/README.md)
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [Guide](GUIDE.md)
+
+[Inputs and results](#inputs-and-results) · [Dense linear algebra](#dense-linear-algebra) · [Integration and differentiation](#integration-and-differentiation) · [Optimization](#optimization) · [Interpolation](#interpolation) · [Statistics and special functions](#statistics-and-special-functions) · [Fourier analysis and signal processing](#fourier-analysis-and-signal-processing) · [Sparse matrices, graphs and exchange](#sparse-matrices-graphs-and-exchange) · [Spatial data, clustering and images](#spatial-data-clustering-and-images)
+
+[Examples](examples) · [Reference checks](reference/README.md)
 
 ## Inputs and results
 
