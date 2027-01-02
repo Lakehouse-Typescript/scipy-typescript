@@ -373,3 +373,20 @@ test("Mann–Whitney exact allocation counts match enumerated rank sums", () => 
     });
   }
 });
+
+test("trim_mean propagates NaN regardless of position and keeps signed infinities", () => {
+  for (let i = 0; i < 5; i++) {
+    const a = [1, 2, 3, 4];
+    a.splice(i, 0, NaN);
+    assert.ok(Number.isNaN(s.trim_mean(a, 0.2)));
+  }
+  const x = Float64Array.of(3, Infinity, 1, -Infinity, 2);
+  const original = x.slice();
+  assert.equal(s.trim_mean(x, 0.2), 2);
+  assert.deepEqual(x, original);
+  assert.ok(Number.isNaN(s.trim_mean(x, 0)));
+  assert.equal(s.trim_mean([1, Infinity], 0), Infinity);
+  assert.equal(s.trim_mean([-Infinity, 1], 0), -Infinity);
+  assert.equal(s.trim_mean([Number.MAX_VALUE, Number.MAX_VALUE], 0), Number.MAX_VALUE);
+  assert.ok(Number.isNaN(s.trim_mean([1, 2], 0.5)));
+});

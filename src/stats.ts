@@ -182,9 +182,30 @@ export function trim_mean(x: Vector, proportiontocut: number) {
     proportiontocut >= 0 && proportiontocut <= 0.5,
     "Expected trimming proportion in [0, 0.5]",
   );
-  const a = sorted(Array.from(x)),
-    n = Math.floor(proportiontocut * a.length);
-  return avg(a.slice(n, a.length - n));
+  const n = Math.floor(proportiontocut * x.length);
+  if (2 * n === x.length) return NaN;
+  let kept = x;
+  if (n > 0) {
+    const values = Float64Array.from(x);
+    // Propagate missing observations even when sorting would trim them.
+    if (values.includes(NaN)) return NaN;
+    values.sort();
+    kept = values.subarray(n, values.length - n);
+  }
+  const total = sum(kept);
+  if (Number.isFinite(total)) return total / kept.length;
+  // Distinguish retained infinities from overflow of finite observations.
+  let positive = false, negative = false;
+  for (let i = 0; i < kept.length; i++) {
+    const v = kept[i];
+    if (Number.isNaN(v)) return NaN;
+    if (v === Infinity) positive = true;
+    if (v === -Infinity) negative = true;
+  }
+  if (positive && negative) return NaN;
+  if (positive) return Infinity;
+  if (negative) return -Infinity;
+  return avg(kept);
 }
 export function rankdata(
   x: Vector,
