@@ -247,13 +247,14 @@ export function rankdata(
   return out;
 }
 export function mode(x: Vector, options: SampleOptions = {}) {
-  const a = sorted(sample(x, options.nan_policy)),
+  const a = sample(x, options.nan_policy),
     freq = new Map<number, number>();
   for (const v of a) freq.set(v, (freq.get(v) ?? 0) + 1);
   let mode = NaN,
     count = 0;
   for (const [v, n] of freq)
-    if (n > count) {
+    // Numeric ties choose the smallest value, with NaN ordered last.
+    if (n > count || (n === count && (Number.isNaN(mode) || v < mode))) {
       count = n;
       mode = v;
     }
