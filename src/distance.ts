@@ -114,9 +114,17 @@ function metricFn(
     case "hamming":
       return (a, b) => a.reduce((s, v, i) => s + +(v !== b[i]), 0) / a.length;
     case "jaccard":
-      return (a, b) =>
-        a.reduce((s, v, i) => s + +(!!v !== !!b[i]), 0) /
-        (a.filter((v, i) => v || b[i]).length || 1);
+      return (a, b) => {
+        let union = 0,
+          different = 0;
+        for (let i = 0; i < a.length; i++) {
+          const left = a[i] !== 0,
+            right = b[i] !== 0;
+          if (left || right) union++;
+          if (left !== right) different++;
+        }
+        return different / (union || 1);
+      };
     case "jensenshannon":
       return histogramDistance();
     default:
@@ -159,7 +167,7 @@ function binFactor(t: number) {
 function histogramDistance(): Distance {
   const totals = new WeakMap<
     number[],
-    { scale: number; total: number; root: number }
+    { scale: number; total: number; root: number; invalid: boolean }
   >();
   function weights(row: number[]) {
     let value = totals.get(row);
@@ -173,6 +181,8 @@ function histogramDistance(): Distance {
       value = {
         scale,
         total,
+        // Division can round a negative probability to -0. Check signs once per row.
+        invalid: total < 0 ? row.some((x) => x > 0) : row.some((x) => x < 0),
         root: Math.sqrt(Math.abs(total)) * Math.sqrt(scale),
       };
       totals.set(row, value);
@@ -184,16 +194,18 @@ function histogramDistance(): Distance {
     const u = weights(a),
       v = weights(b);
     if (!u.total || !v.total) return NaN;
+    if (u.invalid || v.invalid) return Infinity;
     terms ??= new Float64Array(a.length);
     for (let i = 0; i < a.length; i++) {
+      if (a[i] === 0 && b[i] === 0) {
+        terms[i] = 0;
+        continue;
+      }
       const p = a[i] / u.scale / u.total,
         q = b[i] / v.scale / v.total;
-      if (p < 0 || q < 0) return Infinity;
       const mass = p + q;
       if (mass >= 2 ** -1022) {
         terms[i] = Math.sqrt(mass) * binFactor(Math.abs(p - q) / mass);
-      } else if (a[i] === 0 && b[i] === 0) {
-        terms[i] = 0;
       } else {
         // A probability can underflow while its square root still fits.
         const x = Math.sqrt(Math.abs(a[i])) / u.root;
