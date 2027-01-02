@@ -320,26 +320,45 @@ export function rel_entr(x: number, y: number) {
 export function kl_div(x: number, y: number) {
   return rel_entr(x, y) - x + y;
 }
+// Keep one maximum out of the compensated sum. Its shifted exponential
+// is exactly 1, so log1p can retain contributions smaller than one ulp.
+function logTail(x: Vector, m: number) {
+  let skipped = false,
+    total = 0,
+    correction = 0;
+  for (let i = 0; i < x.length; i++) {
+    const value = x[i];
+    if (!skipped && value === m) {
+      skipped = true;
+      continue;
+    }
+    const term = Math.exp(value - m);
+    const next = total + term;
+    correction += total >= term ? total - next + term : term - next + total;
+    total = next;
+  }
+  return Math.log1p(total + correction);
+}
 export function logsumexp(x: Vector) {
-  const a = Array.from(x),
-    m = a.reduce((s, v) => Math.max(s, v), -Infinity);
-  return Number.isFinite(m)
-    ? m + Math.log(sum(a.map((v) => Math.exp(v - m))))
-    : m;
+  const a = Array.isArray(x) || ArrayBuffer.isView(x) ? x : Array.from(x);
+  let m = -Infinity;
+  for (let i = 0; i < a.length; i++) m = Math.max(m, a[i]);
+  return Number.isFinite(m) ? m + logTail(a, m) : m;
 }
 export function softmax(x: Vector) {
   const a = vector(x),
-    m = a.reduce((s, v) => Math.max(s, v)),
-    e = a.map((v) => Math.exp(v - m)),
-    d = sum(e);
-  return e.map((v) => v / d);
+    m = a.reduce((s, v) => Math.max(s, v));
+  for (let i = 0; i < a.length; i++) a[i] = Math.exp(a[i] - m);
+  const d = sum(a);
+  for (let i = 0; i < a.length; i++) a[i] /= d;
+  return a;
 }
 export function log_softmax(x: Vector) {
   const a = vector(x),
     m = a.reduce((s, v) => Math.max(s, v)),
-    b = a.map((v) => v - m),
-    d = logsumexp(b);
-  return b.map((v) => v - d);
+    d = logTail(a, m);
+  for (let i = 0; i < a.length; i++) a[i] = a[i] - m - d;
+  return a;
 }
 export function factorial(n: number) {
   return n < 0 ? 0 : gamma(n + 1);

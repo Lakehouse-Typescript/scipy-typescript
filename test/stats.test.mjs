@@ -390,3 +390,17 @@ test("trim_mean propagates NaN regardless of position and keeps signed infinitie
   assert.equal(s.trim_mean([Number.MAX_VALUE, Number.MAX_VALUE], 0), Number.MAX_VALUE);
   assert.ok(Number.isNaN(s.trim_mean([1, 2], 0.5)));
 });
+
+test("log normalizers retain tails below one ulp of the leading term", () => {
+  const tail = Math.log1p(Math.exp(-40));
+  const x = new Float64Array([-40, 0]);
+  assert.equal(sp.logsumexp(x), tail);
+  assert.deepEqual(sp.log_softmax(x), [-40, -tail]);
+  assert.deepEqual(sp.log_softmax([40, 0]), [-tail, -40]);
+  assert.equal(sp.logsumexp([0, 0, -Infinity]), Math.LN2);
+  assert.equal(sp.logsumexp([-Infinity]), -Infinity);
+  assert.equal(sp.logsumexp([Infinity, 1]), Infinity);
+  assert.ok(Number.isNaN(sp.logsumexp([Infinity, NaN])));
+  sp.softmax(x);
+  assert.deepEqual([...x], [-40, 0]);
+});
