@@ -1,4 +1,4 @@
-# SciPy TypeScript
+# SciPy TypeScript - Fit curves and solve linear and differential equations
 
 Fit curves to measurements, solve linear systems and integrate differential equations in Node.js or a browser. The library ships as ES modules with double-precision arithmetic and zero runtime dependencies.
 

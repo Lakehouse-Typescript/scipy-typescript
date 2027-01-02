@@ -1,5 +1,5 @@
 import { check, count, range, same, zeros } from "../core.js";
-import { CSRMatrix } from "../sparse.js";
+import { CSRMatrix } from "./matrix.js";
 function graph(a: CSRMatrix, directed: boolean) {
   same(a.shape[0], a.shape[1], "Expected a square graph");
   const edges = range(a.shape[0]).map(() => new Map<number, number>());

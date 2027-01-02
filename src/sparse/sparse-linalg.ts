@@ -11,7 +11,7 @@ import {
   zeros,
   type Vector,
 } from "../core.js";
-import type { CSRMatrix, Shape } from "../sparse.js";
+import type { CSRMatrix, Shape } from "./matrix.js";
 import { LinAlgError } from "../linalg.js";
 
 export interface LinearOperator {
